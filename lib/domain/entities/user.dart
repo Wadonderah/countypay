@@ -1,3 +1,6 @@
+import '../enums/user_role.dart';
+import '../enums/kenyan_county.dart';
+
 /// User entity representing a system user
 class User {
   final String id;
@@ -7,6 +10,7 @@ class User {
   final String countyId;
   final String? wardId; // Optional, only for officers
   final String? phoneNumber;
+  final String? employeeId;
   final bool isActive;
   final DateTime createdAt;
   final DateTime? updatedAt;
@@ -19,10 +23,38 @@ class User {
     required this.countyId,
     this.wardId,
     this.phoneNumber,
+    this.employeeId,
     required this.isActive,
     required this.createdAt,
     this.updatedAt,
   });
+
+  // ---------------------------------------------------------------------------
+  // Computed getters
+  // ---------------------------------------------------------------------------
+
+  /// Typed role derived from the [role] string field.
+  UserRole get userRole => UserRole.fromString(role);
+
+  /// Typed county derived from the [countyId] string field.
+  KenyanCounty get kenyanCounty => KenyanCounty.fromString(countyId);
+
+  // ---------------------------------------------------------------------------
+  // Convenience role checks (kept for backward compat)
+  // ---------------------------------------------------------------------------
+
+  /// Check if user is an officer
+  bool get isOfficer => role == 'officer';
+
+  /// Check if user is a supervisor
+  bool get isSupervisor => role == 'supervisor';
+
+  /// Check if user is a CFO
+  bool get isCFO => role == 'cfo';
+
+  // ---------------------------------------------------------------------------
+  // Serialisation
+  // ---------------------------------------------------------------------------
 
   /// Create User from JSON
   factory User.fromJson(Map<String, dynamic> json) {
@@ -39,8 +71,9 @@ class User {
       name: json['name'] as String,
       role: json['role'] as String,
       countyId: countyId.toString(),
-      wardId: wardId == null ? null : wardId.toString(),
+      wardId: wardId?.toString(),
       phoneNumber: json['phoneNumber'] as String?,
+      employeeId: json['employeeId'] as String?,
       isActive: json['isActive'] as bool? ?? true,
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: json['updatedAt'] != null
@@ -59,20 +92,16 @@ class User {
       'countyId': countyId,
       'wardId': wardId,
       'phoneNumber': phoneNumber,
+      'employeeId': employeeId,
       'isActive': isActive,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
     };
   }
 
-  /// Check if user is an officer
-  bool get isOfficer => role == 'officer';
-
-  /// Check if user is a supervisor
-  bool get isSupervisor => role == 'supervisor';
-
-  /// Check if user is a CFO
-  bool get isCFO => role == 'cfo';
+  // ---------------------------------------------------------------------------
+  // copyWith
+  // ---------------------------------------------------------------------------
 
   /// Create a copy with updated fields
   User copyWith({
@@ -83,6 +112,7 @@ class User {
     String? countyId,
     String? wardId,
     String? phoneNumber,
+    String? employeeId,
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -95,11 +125,16 @@ class User {
       countyId: countyId ?? this.countyId,
       wardId: wardId ?? this.wardId,
       phoneNumber: phoneNumber ?? this.phoneNumber,
+      employeeId: employeeId ?? this.employeeId,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // Equality & hashing
+  // ---------------------------------------------------------------------------
 
   @override
   bool operator ==(Object other) {
@@ -113,6 +148,7 @@ class User {
         other.countyId == countyId &&
         other.wardId == wardId &&
         other.phoneNumber == phoneNumber &&
+        other.employeeId == employeeId &&
         other.isActive == isActive &&
         other.createdAt == createdAt &&
         other.updatedAt == updatedAt;
@@ -128,6 +164,7 @@ class User {
       countyId,
       wardId,
       phoneNumber,
+      employeeId,
       isActive,
       createdAt,
       updatedAt,
