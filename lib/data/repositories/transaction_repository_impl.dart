@@ -8,9 +8,11 @@ import '../local/dao/sync_queue_dao.dart';
 import '../local/dao/transactions_dao.dart';
 import '../remote/api_client.dart';
 import '../remote/endpoints.dart';
+import 'county_scoped_repository.dart';
 
 /// Concrete implementation of [TransactionRepositoryInterface]
-class TransactionRepositoryImpl implements TransactionRepositoryInterface {
+class TransactionRepositoryImpl extends CountyScopedRepository
+    implements TransactionRepositoryInterface {
   final TransactionsDao _transactionsDao;
   final SyncQueueDao _syncQueueDao;
   final ApiClient _apiClient;
@@ -24,11 +26,13 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
     required ApiClient apiClient,
     required ConnectivityChecker connectivityChecker,
     required AuthRepositoryInterface authRepository,
+    required String countyId,
   }) : _transactionsDao = transactionsDao,
        _syncQueueDao = syncQueueDao,
        _apiClient = apiClient,
        _connectivityChecker = connectivityChecker,
-       _authRepository = authRepository;
+       _authRepository = authRepository,
+       super(countyId: countyId);
 
   @override
   Future<domain.Transaction> createTransaction({
@@ -44,6 +48,8 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
     if (user == null) {
       throw Exception('User must be authenticated to create a transaction');
     }
+
+    assertSameCounty(user.countyId);
 
     final wardId = user.wardId?.trim();
     if (wardId == null || wardId.isEmpty) {
@@ -182,7 +188,9 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
       throw Exception('Transaction not found after update');
     }
 
-    return _transactionsDao.toDomain(updatedData);
+    final domainTxn = _transactionsDao.toDomain(updatedData);
+    assertSameCounty(domainTxn.countyId);
+    return domainTxn;
   }
 
   @override

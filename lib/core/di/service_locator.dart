@@ -56,16 +56,21 @@ class ServiceLocator {
     apiClient = ApiClient();
     connectivityChecker = ConnectivityChecker();
 
-    // 2. Repositories
+    // 2. Read stored county (empty string on first launch, pre-login)
+    final countyId = await jwtStorage.getCountyId() ?? '';
+
+    // 3. Repositories
     authRepository = AuthRepositoryImpl(
       apiClient: apiClient,
       jwtStorage: jwtStorage,
+      countyId: countyId,
     );
 
     serviceRepository = ServiceRepositoryImpl(
       revenueServicesDao: revenueServicesDao,
       apiClient: apiClient,
       connectivityChecker: connectivityChecker,
+      countyId: countyId,
     );
 
     transactionRepository = TransactionRepositoryImpl(
@@ -74,6 +79,7 @@ class ServiceLocator {
       apiClient: apiClient,
       connectivityChecker: connectivityChecker,
       authRepository: authRepository,
+      countyId: countyId,
     );
 
     syncRepository = SyncRepositoryImpl(
@@ -81,17 +87,17 @@ class ServiceLocator {
       transactionsDao: transactionsDao,
       apiClient: apiClient,
       connectivityChecker: connectivityChecker,
+      countyId: countyId,
     );
 
-    mpesaRepository = MpesaRepositoryImpl(
-      apiClient: apiClient,
-    );
+    mpesaRepository = MpesaRepositoryImpl(apiClient: apiClient);
 
     dashboardRepository = DashboardRepositoryImpl(
       transactionsDao: transactionsDao,
       syncQueueDao: syncQueueDao,
       apiClient: apiClient,
       connectivityChecker: connectivityChecker,
+      countyId: countyId,
     );
 
     _initialized = true;

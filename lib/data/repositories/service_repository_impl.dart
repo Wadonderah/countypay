@@ -6,9 +6,11 @@ import '../local/dao/revenue_services_dao.dart';
 import '../local/database.dart';
 import '../remote/api_client.dart';
 import '../remote/endpoints.dart';
+import 'county_scoped_repository.dart';
 
 /// Concrete implementation of [ServiceRepositoryInterface]
-class ServiceRepositoryImpl implements ServiceRepositoryInterface {
+class ServiceRepositoryImpl extends CountyScopedRepository
+    implements ServiceRepositoryInterface {
   final RevenueServicesDao _revenueServicesDao;
   final ApiClient _apiClient;
   final ConnectivityChecker _connectivityChecker;
@@ -17,12 +19,16 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     required RevenueServicesDao revenueServicesDao,
     required ApiClient apiClient,
     required ConnectivityChecker connectivityChecker,
-  })  : _revenueServicesDao = revenueServicesDao,
-        _apiClient = apiClient,
-        _connectivityChecker = connectivityChecker;
+    required String countyId,
+  }) : _revenueServicesDao = revenueServicesDao,
+       _apiClient = apiClient,
+       _connectivityChecker = connectivityChecker,
+       super(countyId: countyId);
 
   @override
-  Future<List<domain.RevenueService>> getServices({bool activeOnly = true}) async {
+  Future<List<domain.RevenueService>> getServices({
+    bool activeOnly = true,
+  }) async {
     if (await _connectivityChecker.checkConnectivity()) {
       try {
         await syncServices();
@@ -30,7 +36,9 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
         // Fall back to local DB if remote fetch fails
       }
     }
-    final localData = await _revenueServicesDao.getAllServices(activeOnly: activeOnly);
+    final localData = await _revenueServicesDao.getAllServices(
+      activeOnly: activeOnly,
+    );
     return localData.map(_revenueServicesDao.serviceToDomain).toList();
   }
 
@@ -38,7 +46,9 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
   Future<domain.RevenueService?> getServiceById(String id) async {
     final localData = await _revenueServicesDao.getServiceById(id);
     if (localData != null) {
-      return _revenueServicesDao.serviceToDomain(localData);
+      final service = _revenueServicesDao.serviceToDomain(localData);
+      assertSameCounty(service.countyId);
+      return service;
     }
 
     if (await _connectivityChecker.checkConnectivity()) {
@@ -48,7 +58,10 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
         );
         if (response.data != null) {
           final service = domain.RevenueService.fromJson(response.data!);
-          await _revenueServicesDao.upsertService(_domainToServiceData(service));
+          assertSameCounty(service.countyId);
+          await _revenueServicesDao.upsertService(
+            _domainToServiceData(service),
+          );
           return service;
         }
       } catch (_) {}
@@ -63,7 +76,9 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
   }
 
   @override
-  Future<List<domain.RevenueService>> getServicesByType(String serviceType) async {
+  Future<List<domain.RevenueService>> getServicesByType(
+    String serviceType,
+  ) async {
     final localData = await _revenueServicesDao.getServicesByType(serviceType);
     return localData.map(_revenueServicesDao.serviceToDomain).toList();
   }
@@ -92,6 +107,7 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     }
 
     final service = domain.RevenueService.fromJson(data);
+    assertSameCounty(service.countyId);
     await _revenueServicesDao.upsertService(_domainToServiceData(service));
     return service;
   }
@@ -122,6 +138,7 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     }
 
     final service = domain.RevenueService.fromJson(data);
+    assertSameCounty(service.countyId);
     await _revenueServicesDao.upsertService(_domainToServiceData(service));
     return service;
   }
@@ -139,7 +156,9 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
         await syncWards();
       } catch (_) {}
     }
-    final localWards = await _revenueServicesDao.getAllWards(activeOnly: activeOnly);
+    final localWards = await _revenueServicesDao.getAllWards(
+      activeOnly: activeOnly,
+    );
     return localWards.map(_revenueServicesDao.wardToDomain).toList();
   }
 
@@ -151,7 +170,9 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     }
     if (await _connectivityChecker.checkConnectivity()) {
       try {
-        final response = await _apiClient.get<Map<String, dynamic>>(Endpoints.wardById(id));
+        final response = await _apiClient.get<Map<String, dynamic>>(
+          Endpoints.wardById(id),
+        );
         if (response.data != null) {
           final ward = domain_ward.Ward.fromJson(response.data!);
           await _revenueServicesDao.upsertWard(_domainToWardData(ward));
@@ -174,7 +195,10 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     final data = response.data;
     if (data != null) {
       final servicesList = data
-          .map((json) => domain.RevenueService.fromJson(json as Map<String, dynamic>))
+          .map(
+            (json) =>
+                domain.RevenueService.fromJson(json as Map<String, dynamic>),
+          )
           .map(_domainToServiceData)
           .toList();
       await _revenueServicesDao.batchInsertServices(servicesList);
@@ -187,7 +211,9 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     final data = response.data;
     if (data != null) {
       final wardsList = data
-          .map((json) => domain_ward.Ward.fromJson(json as Map<String, dynamic>))
+          .map(
+            (json) => domain_ward.Ward.fromJson(json as Map<String, dynamic>),
+          )
           .map(_domainToWardData)
           .toList();
       await _revenueServicesDao.batchInsertWards(wardsList);
@@ -196,16 +222,16 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
 
   @override
   Stream<List<domain.RevenueService>> watchServices() {
-    return _revenueServicesDao
-        .watchServices()
-        .map((list) => list.map(_revenueServicesDao.serviceToDomain).toList());
+    return _revenueServicesDao.watchServices().map(
+      (list) => list.map(_revenueServicesDao.serviceToDomain).toList(),
+    );
   }
 
   @override
   Stream<List<domain_ward.Ward>> watchWards() {
-    return _revenueServicesDao
-        .watchWards()
-        .map((list) => list.map(_revenueServicesDao.wardToDomain).toList());
+    return _revenueServicesDao.watchWards().map(
+      (list) => list.map(_revenueServicesDao.wardToDomain).toList(),
+    );
   }
 
   @override

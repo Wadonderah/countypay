@@ -9,9 +9,11 @@ import '../local/dao/sync_queue_dao.dart';
 import '../local/dao/transactions_dao.dart';
 import '../remote/api_client.dart';
 import '../remote/endpoints.dart';
+import 'county_scoped_repository.dart';
 
 /// Concrete implementation of [SyncRepositoryInterface]
-class SyncRepositoryImpl implements SyncRepositoryInterface {
+class SyncRepositoryImpl extends CountyScopedRepository
+    implements SyncRepositoryInterface {
   final SyncQueueDao _syncQueueDao;
   final TransactionsDao _transactionsDao;
   final ApiClient _apiClient;
@@ -27,10 +29,12 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
     required TransactionsDao transactionsDao,
     required ApiClient apiClient,
     required ConnectivityChecker connectivityChecker,
+    required String countyId,
   }) : _syncQueueDao = syncQueueDao,
        _transactionsDao = transactionsDao,
        _apiClient = apiClient,
-       _connectivityChecker = connectivityChecker;
+       _connectivityChecker = connectivityChecker,
+       super(countyId: countyId);
 
   @override
   Future<SyncResult> syncPendingTransactions() async {

@@ -3,17 +3,21 @@ import '../../domain/entities/user.dart';
 import '../../domain/repositories/auth_repository_interface.dart';
 import '../remote/api_client.dart';
 import '../remote/endpoints.dart';
+import 'county_scoped_repository.dart';
 
 /// Concrete implementation of [AuthRepositoryInterface]
-class AuthRepositoryImpl implements AuthRepositoryInterface {
+class AuthRepositoryImpl extends CountyScopedRepository
+    implements AuthRepositoryInterface {
   final ApiClient _apiClient;
   final JwtStorage _jwtStorage;
 
   AuthRepositoryImpl({
     required ApiClient apiClient,
     required JwtStorage jwtStorage,
+    required String countyId,
   }) : _apiClient = apiClient,
-       _jwtStorage = jwtStorage;
+       _jwtStorage = jwtStorage,
+       super(countyId: countyId);
 
   @override
   Future<AuthResult> login({
@@ -173,10 +177,7 @@ class AuthRepositoryImpl implements AuthRepositoryInterface {
   Future<User> updateProfile({String? name, String? phoneNumber}) async {
     final response = await _apiClient.put<Map<String, dynamic>>(
       Endpoints.profile,
-      data: {
-        'name': ?name,
-        'phoneNumber': ?phoneNumber,
-      },
+      data: {'name': ?name, 'phoneNumber': ?phoneNumber},
     );
 
     final data = response.data;

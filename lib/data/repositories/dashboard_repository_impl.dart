@@ -6,9 +6,11 @@ import '../local/dao/sync_queue_dao.dart';
 import '../local/dao/transactions_dao.dart';
 import '../remote/api_client.dart';
 import '../remote/endpoints.dart';
+import 'county_scoped_repository.dart';
 
 /// Concrete implementation of [DashboardRepositoryInterface]
-class DashboardRepositoryImpl implements DashboardRepositoryInterface {
+class DashboardRepositoryImpl extends CountyScopedRepository
+    implements DashboardRepositoryInterface {
   final TransactionsDao _transactionsDao;
   final SyncQueueDao _syncQueueDao;
   final ApiClient _apiClient;
@@ -19,10 +21,12 @@ class DashboardRepositoryImpl implements DashboardRepositoryInterface {
     required SyncQueueDao syncQueueDao,
     required ApiClient apiClient,
     required ConnectivityChecker connectivityChecker,
-  })  : _transactionsDao = transactionsDao,
-        _syncQueueDao = syncQueueDao,
-        _apiClient = apiClient,
-        _connectivityChecker = connectivityChecker;
+    required String countyId,
+  }) : _transactionsDao = transactionsDao,
+       _syncQueueDao = syncQueueDao,
+       _apiClient = apiClient,
+       _connectivityChecker = connectivityChecker,
+       super(countyId: countyId);
 
   @override
   Future<DashboardSummary> getDashboardSummary({
@@ -203,8 +207,7 @@ class DashboardRepositoryImpl implements DashboardRepositoryInterface {
       }
       wardData[t.wardId]!['amount'] =
           (wardData[t.wardId]!['amount'] as double) + t.amount;
-      wardData[t.wardId]!['count'] =
-          (wardData[t.wardId]!['count'] as int) + 1;
+      wardData[t.wardId]!['count'] = (wardData[t.wardId]!['count'] as int) + 1;
     }
 
     return wardData.entries.map((entry) {
@@ -224,7 +227,9 @@ class DashboardRepositoryImpl implements DashboardRepositoryInterface {
         .asyncMap((_) => _calculateLocalDashboardSummary(wardId));
   }
 
-  Future<DashboardSummary> _calculateLocalDashboardSummary(String? wardId) async {
+  Future<DashboardSummary> _calculateLocalDashboardSummary(
+    String? wardId,
+  ) async {
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final weekStart = now.subtract(Duration(days: now.weekday - 1));
