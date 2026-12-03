@@ -1,0 +1,2 @@
+-- Intentionally contains no default user accounts or shared passwords.
+-- Use backend/scripts/create-admin.js for controlled one-time bootstrap.

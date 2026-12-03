@@ -1,0 +1,101 @@
+id,county_id,name,code
+1,47,Makadara,047001
+2,47,Kamukunji,047002
+3,47,Starehe,047003
+4,47,Langata,047004
+5,47,Dagoretti North,047005
+6,47,Dagoretti South,047006
+7,47,Kibra,047007
+8,47,Roysambu,047008
+9,47,Kasarani,047009
+10,47,Ruaraka,047010
+11,47,Embakasi South,047011
+12,47,Embakasi North,047012
+13,47,Embakasi Central,047013
+14,47,Embakasi East,047014
+15,47,Embakasi West,047015
+16,47,Mathare,047016
+17,47,Westlands,047017
+18,1,Changamwe,001001
+19,1,Jomvu,001002
+20,1,Kisauni,001003
+21,1,Likoni,001004
+22,1,Mvita,001005
+23,1,Nyali,001006
+24,42,Kisumu Central,042001
+25,42,Kisumu East,042002
+26,42,Kisumu West,042003
+27,42,Seme,042004
+28,42,Nyando,042005
+29,42,Muhoroni,042006
+30,42,Nyakach,042007
+31,22,Gatundu South,022001
+32,22,Gatundu North,022002
+33,22,Juja,022003
+34,22,Thika Town,022004
+35,22,Ruiru,022005
+36,22,Githunguri,022006
+37,22,Kiambu,022007
+38,22,Kiambaa,022008
+39,22,Kabete,022009
+40,22,Kikuyu,022010
+41,22,Limuru,022011
+42,22,Lari,022012
+43,32,Molo,032001
+44,32,Njoro,032002
+45,32,Naivasha,032003
+46,32,Gilgil,032004
+47,32,Kuresoi South,032005
+48,32,Kuresoi North,032006
+49,32,Subukia,032007
+50,32,Rongai,032008
+51,32,Bahati,032009
+52,32,Nakuru Town West,032010
+53,32,Nakuru Town East,032011
+54,16,Kangundo,016001
+55,16,Matungulu,016002
+56,16,Kathiani,016003
+57,16,Mavoko,016004
+58,16,Machakos Town,016005
+59,16,Mwala,016006
+60,16,Yatta,016007
+61,16,Masinga,016008
+62,37,Lugari,037001
+63,37,Likuyani,037002
+64,37,Malava,037003
+65,37,Lurambi,037004
+66,37,Navakholo,037005
+67,37,Mumias West,037006
+68,37,Mumias East,037007
+69,37,Matungu,037008
+70,37,Butere,037009
+71,37,Khwisero,037010
+72,37,Shinyalu,037011
+73,37,Ikolomani,037012
+74,12,Imenti North,012001
+75,12,Imenti South,012002
+76,12,Imenti Central,012003
+77,12,Tigania West,012004
+78,12,Tigania East,012005
+79,12,North Imenti,012006
+80,12,Buuri,012007
+81,12,Central Imenti,012008
+82,12,South Imenti,012009
+83,27,Ainabkoi,027001
+84,27,Kapseret,027002
+85,27,Kesses,027003
+86,27,Moiben,027004
+87,27,Soy,027005
+88,27,Turbo,027006
+89,35,Ainamoi,035001
+90,35,Bureti,035002
+91,35,Belgut,035003
+92,35,Sigowet/Soin,035004
+93,35,Kipkelion East,035005
+94,35,Kipkelion West,035006
+95,19,Tetu,019001
+96,19,Kieni,019002
+97,19,Mathira,019003
+98,19,Othaya,019004
+99,19,Mukurweini,019005
+100,19,Nyeri Town,019006

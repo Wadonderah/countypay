@@ -1,0 +1,886 @@
+openapi: 3.1.0
+info:
+  title: CountyPay API
+  version: 1.0.0
+  description: >-
+    Canonical v1 contract for CountyPay mobile and backend integration.
+    JSON property names are camelCase. Database identifiers remain numeric,
+    but the API serializes them as decimal strings for stable Dart handling.
+    Money is represented as integer KES minor units. Payment outcome and local
+    synchronization progress are separate fields. Account provisioning is
+    controlled and is not exposed as public registration. Only operations
+    declared here are supported by new clients; undocumented legacy routes are
+    migration targets and must not be assumed to follow this contract.
+servers:
+  - url: http://localhost:3000/api
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Authentication
+  - name: Users
+  - name: Wards
+  - name: Services
+  - name: Transactions
+  - name: Payments
+  - name: Sync
+  - name: Dashboard
+paths:
+  /auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Sign in with county-issued credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password, minLength: 1 }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [user, tokens]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+                      tokens: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Rotate a refresh token and issue a new token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: New token pair issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [tokens]
+                    properties:
+                      tokens: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessage'
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Get the signed-in user and tenant context
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [user]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /auth/change-password:
+    post:
+      tags: [Authentication]
+      summary: Change the signed-in user's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, minLength: 1 }
+                newPassword: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /auth/forgot-password:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Request a password reset without revealing whether an account exists
+      description: Always return the same response for known and unknown email addresses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { $ref: '#/components/responses/Success' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /auth/password-reset:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Complete a password reset using a short-lived single-use token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword]
+              properties:
+                token: { type: string, minLength: 1 }
+                newPassword: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List users in the signed-in supervisor ward or county CFO/admin scope
+      x-required-roles: [supervisor, cfo, admin]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: role
+          in: query
+          schema: { $ref: '#/components/schemas/UserRole' }
+        - name: wardId
+          in: query
+          schema: { $ref: '#/components/schemas/ServerId' }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: County-scoped user list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [users]
+                    properties:
+                      users:
+                        type: array
+                        items: { $ref: '#/components/schemas/User' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get a user visible to the signed-in role
+      description: Officers may read their own profile; supervisors may read users in their assigned ward; CFOs/admins may read county users.
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/ServerId' }
+      responses:
+        '200':
+          description: County-scoped user details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [user]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /wards:
+    get:
+      tags: [Wards]
+      summary: List wards in the signed-in user's authorized scope
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Officers and supervisors receive their assigned ward; CFOs/admins receive the county list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [wards]
+                    properties:
+                      wards:
+                        type: array
+                        items: { $ref: '#/components/schemas/Ward' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /wards/{wardId}:
+    get:
+      tags: [Wards]
+      summary: Get a ward in the signed-in user's authorized scope
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - name: wardId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/ServerId' }
+      responses:
+        '200':
+          description: Assigned-ward details for officers/supervisors, or county-scoped details for CFOs/admins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [ward]
+                    properties:
+                      ward: { $ref: '#/components/schemas/Ward' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /services:
+    get:
+      tags: [Services]
+      summary: List active revenue services in the signed-in county
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: County services
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [services]
+                    properties:
+                      services:
+                        type: array
+                        items: { $ref: '#/components/schemas/RevenueService' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /services/{serviceId}:
+    get:
+      tags: [Services]
+      summary: Get a service in the signed-in user's county
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/ServerId' }
+      responses:
+        '200':
+          description: County-scoped revenue service
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [service]
+                    properties:
+                      service: { $ref: '#/components/schemas/RevenueService' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: List transactions visible to the signed-in role
+      description: Officers see their own transactions; supervisors see their assigned ward; CFOs/admins see county transactions.
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: wardId
+          in: query
+          schema: { $ref: '#/components/schemas/ServerId' }
+        - name: serviceId
+          in: query
+          schema: { $ref: '#/components/schemas/ServerId' }
+        - name: paymentStatus
+          in: query
+          schema: { $ref: '#/components/schemas/PaymentStatus' }
+        - name: paymentMethod
+          in: query
+          schema: { $ref: '#/components/schemas/PaymentMethod' }
+        - name: startDate
+          in: query
+          description: Inclusive RFC 3339 timestamp or ISO calendar date.
+          schema:
+            oneOf:
+              - { type: string, format: date-time }
+              - { type: string, format: date }
+        - name: endDate
+          in: query
+          description: Exclusive RFC 3339 timestamp or ISO calendar date.
+          schema:
+            oneOf:
+              - { type: string, format: date-time }
+              - { type: string, format: date }
+      responses:
+        '200':
+          description: Paginated transaction list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [transactions]
+                    properties:
+                      transactions:
+                        type: array
+                        items: { $ref: '#/components/schemas/Transaction' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+    post:
+      tags: [Transactions]
+      summary: Record a cash transaction or create a pending M-Pesa transaction
+      x-required-roles: [officer]
+      description: >-
+        The county, officer, and ward are taken from the authenticated session,
+        never trusted from the request body. Cash may be recorded as collected
+        by the assigned officer. M-Pesa remains pending until the backend
+        verifies a provider callback or status query. Repeated clientTransactionId
+        values return the original transaction rather than creating duplicates.
+        The server validates the amount against the active service tariff.
+        recordedAt preserves the device's
+        collection time for audit; createdAt is the server's first-acceptance time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTransactionRequest' }
+      responses:
+        '201':
+          description: Transaction recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [transaction]
+                    properties:
+                      transaction: { $ref: '#/components/schemas/Transaction' }
+        '200':
+          description: Idempotent replay of an existing client transaction
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [transaction, replayed]
+                    properties:
+                      transaction: { $ref: '#/components/schemas/Transaction' }
+                      replayed: { const: true }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /transactions/{transactionId}:
+    get:
+      tags: [Transactions]
+      summary: Get a transaction visible to the signed-in role
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - $ref: '#/components/parameters/TransactionId'
+      responses:
+        '200':
+          description: Transaction details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [transaction]
+                    properties:
+                      transaction: { $ref: '#/components/schemas/Transaction' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /mpesa/stk-push:
+    post:
+      tags: [Payments]
+      summary: Request an M-Pesa STK push for a pending transaction
+      x-required-roles: [officer]
+      description: >-
+        The backend reads amount and county context from the stored transaction;
+        the client cannot change the amount or mark the transaction complete.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transactionId, phoneNumber]
+              properties:
+                transactionId: { $ref: '#/components/schemas/ServerId' }
+                phoneNumber: { type: string, pattern: '^(\+?254|0)?[17][0-9]{8}$' }
+      responses:
+        '202':
+          description: Provider prompt accepted; payment remains pending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [transactionId, paymentStatus, customerMessage]
+                    properties:
+                      transactionId: { $ref: '#/components/schemas/ServerId' }
+                      paymentStatus: { const: pending }
+                      customerMessage: { type: string }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /mpesa/callback:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Receive the provider callback
+      description: >-
+        Validate the provider payload, correlate it to a pending transaction,
+        verify amount/phone/reference, and update payment state atomically and
+        idempotently. This endpoint is provider-only and is not a client status API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Body]
+              properties:
+                Body:
+                  type: object
+                  required: [stkCallback]
+                  properties:
+                    stkCallback:
+                      type: object
+                      required: [CheckoutRequestID, MerchantRequestID, ResultCode, ResultDesc]
+                      properties:
+                        CheckoutRequestID: { type: string }
+                        MerchantRequestID: { type: string }
+                        ResultCode: { type: integer }
+                        ResultDesc: { type: string }
+                        CallbackMetadata:
+                          type: object
+                          properties:
+                            Item:
+                              type: array
+                              items: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Provider callback acknowledged after durable processing or durable retry scheduling
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ResultCode, ResultDesc]
+                properties:
+                  ResultCode: { type: integer, const: 0 }
+                  ResultDesc: { type: string }
+
+  /mpesa/transactions/{transactionId}/status:
+    get:
+      tags: [Payments]
+      summary: Read the payment status for a transaction
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - $ref: '#/components/parameters/TransactionId'
+      responses:
+        '200':
+          description: Current server-authoritative payment status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [transactionId, paymentStatus]
+                    properties:
+                      transactionId: { $ref: '#/components/schemas/ServerId' }
+                      paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+                      receiptNumber: { type: [string, 'null'] }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /sync/batch:
+    post:
+      tags: [Sync]
+      summary: Upload locally recorded transactions
+      x-required-roles: [officer]
+      description: >-
+        Each row is independently idempotent by clientTransactionId. The API
+        returns an explicit result for every submitted row. County, officer,
+        and ward are derived from the authenticated user and validated by the
+        server. Uploading a row does not change its payment outcome.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transactions]
+              properties:
+                transactions:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/CreateTransactionRequest' }
+      responses:
+        '200':
+          description: Per-row sync outcomes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          type: object
+                          required: [clientTransactionId, syncStatus]
+                          properties:
+                            clientTransactionId: { type: string, format: uuid }
+                            transactionId: { $ref: '#/components/schemas/ServerId' }
+                            syncStatus: { $ref: '#/components/schemas/SyncStatus' }
+                            errorCode: { type: string }
+                            message: { type: string }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: Get a role-scoped revenue summary
+      x-required-roles: [officer, supervisor, cfo, admin]
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, week, month] }
+      responses:
+        '200':
+          description: Revenue totals in KES minor units
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [period, revenueMinor, transactionCount, pendingCount]
+                    properties:
+                      period: { type: string, enum: [today, week, month] }
+                      revenueMinor: { type: integer, format: int64, minimum: 0, maximum: 9007199254740991 }
+                      transactionCount: { type: integer, minimum: 0 }
+                      pendingCount: { type: integer, minimum: 0 }
+        'default': { $ref: '#/components/responses/ApiError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    TransactionId:
+      name: transactionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ServerId' }
+  responses:
+    Success:
+      description: Operation completed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SuccessMessage' }
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: Too many requests
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource not found in the caller’s county/role scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ApiError:
+      description: API error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    ServerId:
+      type: string
+      pattern: '^[1-9][0-9]*$'
+      description: Decimal representation of a numeric server primary key.
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, accessTokenExpiresAt]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        accessTokenExpiresAt: { type: string, format: date-time }
+    User:
+      type: object
+      required: [id, email, name, role, countyId, isActive, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/ServerId' }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        countyId: { $ref: '#/components/schemas/ServerId' }
+        countyName: { type: [string, 'null'] }
+        wardId: { oneOf: [{ $ref: '#/components/schemas/ServerId' }, { type: 'null' }] }
+        wardName: { type: [string, 'null'] }
+        phoneNumber: { type: [string, 'null'] }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    UserRole:
+      type: string
+      enum: [officer, supervisor, cfo, admin]
+      description: >-
+        admin is a controlled system role; it cannot be selected during public
+        registration or assigned by a regular county user.
+    Ward:
+      type: object
+      required: [id, countyId, name, code, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/ServerId' }
+        countyId: { $ref: '#/components/schemas/ServerId' }
+        name: { type: string }
+        code: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    RevenueService:
+      type: object
+      required: [id, countyId, name, amountMinor, currency, serviceType, isActive]
+      properties:
+        id: { $ref: '#/components/schemas/ServerId' }
+        countyId: { $ref: '#/components/schemas/ServerId' }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        amountMinor: { type: integer, format: int64, minimum: 0, maximum: 9007199254740991 }
+        currency: { const: KES }
+        serviceType: { type: string }
+        isActive: { type: boolean }
+    PaymentMethod:
+      type: string
+      enum: [cash, mpesa, card, bank_transfer]
+      description: >-
+        card and bank_transfer are accepted only when reading legacy records;
+        new v1 collection requests may use only cash or mpesa.
+    CollectablePaymentMethod:
+      type: string
+      enum: [cash, mpesa]
+    PaymentStatus:
+      type: string
+      enum: [pending, completed, failed, cancelled, disputed, reversed, refunded]
+    SyncStatus:
+      type: string
+      enum: [localOnly, queued, processing, synced, failed]
+    CreateTransactionRequest:
+      type: object
+      required: [clientTransactionId, serviceId, amountMinor, currency, paymentMethod]
+      properties:
+        clientTransactionId:
+          type: string
+          format: uuid
+          description: Stable idempotency key generated once by the client.
+        serviceId: { $ref: '#/components/schemas/ServerId' }
+        amountMinor: { type: integer, format: int64, minimum: 1, maximum: 9007199254740991 }
+        currency: { const: KES }
+        paymentMethod: { $ref: '#/components/schemas/CollectablePaymentMethod' }
+        payerName: { type: [string, 'null'], maxLength: 255 }
+        payerPhone: { type: [string, 'null'], maxLength: 20 }
+        notes: { type: [string, 'null'], maxLength: 500 }
+        recordedAt: { type: string, format: date-time }
+    Transaction:
+      type: object
+      required: [id, clientTransactionId, transactionRef, countyId, officerId, wardId, serviceId, amountMinor, currency, paymentMethod, paymentStatus, syncStatus, recordedAt, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/ServerId' }
+        clientTransactionId: { type: string, format: uuid }
+        transactionRef: { type: string }
+        countyId: { $ref: '#/components/schemas/ServerId' }
+        officerId: { $ref: '#/components/schemas/ServerId' }
+        wardId: { $ref: '#/components/schemas/ServerId' }
+        serviceId: { $ref: '#/components/schemas/ServerId' }
+        serviceName: { type: string }
+        amountMinor: { type: integer, format: int64, minimum: 1, maximum: 9007199254740991 }
+        currency: { const: KES }
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        syncStatus: { $ref: '#/components/schemas/SyncStatus' }
+        payerName: { type: [string, 'null'] }
+        payerPhone: { type: [string, 'null'] }
+        receiptNumber: { type: [string, 'null'] }
+        notes: { type: [string, 'null'], maxLength: 500 }
+        recordedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Device-reported collection time, retained for audit and subject to server policy.
+        createdAt:
+          type: [string, 'null']
+          format: date-time
+          description: Null for historical rows whose timezone-naive timestamp has not been safely normalized; new rows use the server acceptance time.
+        updatedAt: { type: [string, 'null'], format: date-time }
+    PageMeta:
+      type: object
+      required: [page, limit, total, pages]
+      properties:
+        page: { type: integer, minimum: 1 }
+        limit: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        pages: { type: integer, minimum: 0 }
+    SuccessMessage:
+      type: object
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data:
+          type: object
+          required: [message]
+          properties:
+            message: { type: string }
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success: { const: false }
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+            details: { type: [object, 'null'], additionalProperties: true }

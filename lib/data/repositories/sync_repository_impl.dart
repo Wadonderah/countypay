@@ -1,0 +1,270 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:uuid/uuid.dart';
+import '../../core/network/connectivity_checker.dart';
+import '../../domain/entities/transaction.dart';
+import '../../domain/repositories/sync_repository_interface.dart';
+import '../local/dao/sync_queue_dao.dart';
+import '../local/dao/transactions_dao.dart';
+import '../remote/api_client.dart';
+import '../remote/endpoints.dart';
+
+/// Concrete implementation of [SyncRepositoryInterface]
+class SyncRepositoryImpl implements SyncRepositoryInterface {
+  final SyncQueueDao _syncQueueDao;
+  final TransactionsDao _transactionsDao;
+  final ApiClient _apiClient;
+  final ConnectivityChecker _connectivityChecker;
+  final _uuid = const Uuid();
+
+  final _syncStatusController = StreamController<SyncStatus>.broadcast();
+  bool _isSyncing = false;
+  DateTime? _lastSyncAt;
+
+  SyncRepositoryImpl({
+    required SyncQueueDao syncQueueDao,
+    required TransactionsDao transactionsDao,
+    required ApiClient apiClient,
+    required ConnectivityChecker connectivityChecker,
+  })  : _syncQueueDao = syncQueueDao,
+        _transactionsDao = transactionsDao,
+        _apiClient = apiClient,
+        _connectivityChecker = connectivityChecker;
+
+  @override
+  Future<SyncResult> syncPendingTransactions() async {
+    if (_isSyncing) {
+      return const SyncResult(
+        totalItems: 0,
+        successCount: 0,
+        failureCount: 0,
+        successfulIds: [],
+        errors: [],
+      );
+    }
+
+    if (!await _connectivityChecker.checkConnectivity()) {
+      _syncStatusController.add(SyncStatus.error);
+      return const SyncResult(
+        totalItems: 0,
+        successCount: 0,
+        failureCount: 0,
+        successfulIds: [],
+        errors: [
+          SyncError(
+            transactionId: '',
+            message: 'No internet connection',
+            retryCount: 0,
+          ),
+        ],
+      );
+    }
+
+    _isSyncing = true;
+    _syncStatusController.add(SyncStatus.syncing);
+
+    final pendingItems = await _syncQueueDao.getPendingItems();
+    if (pendingItems.isEmpty) {
+      _isSyncing = false;
+      _syncStatusController.add(SyncStatus.success);
+      return const SyncResult(
+        totalItems: 0,
+        successCount: 0,
+        failureCount: 0,
+        successfulIds: [],
+        errors: [],
+      );
+    }
+
+    int successCount = 0;
+    int failureCount = 0;
+    final successfulIds = <String>[];
+    final errors = <SyncError>[];
+
+    final transactionsBatch = pendingItems.map((item) {
+      try {
+        return jsonDecode(item.payload) as Map<String, dynamic>;
+      } catch (_) {
+        return <String, dynamic>{'id': item.transactionId};
+      }
+    }).toList();
+
+    try {
+      final response = await _apiClient.post<Map<String, dynamic>>(
+        Endpoints.syncBatch,
+        data: {'transactions': transactionsBatch},
+      );
+
+      final data = response.data;
+      if (data != null && data['results'] is List) {
+        final results = data['results'] as List;
+        for (int i = 0; i < results.length; i++) {
+          final res = results[i] as Map<String, dynamic>;
+          final txnId = res['id'] as String? ?? pendingItems[i].transactionId;
+          final status = res['status'] as String? ?? 'synced';
+
+          if (status == 'synced' || status == 'success') {
+            await _transactionsDao.markAsSynced(txnId);
+            await _syncQueueDao.removeByTransactionId(txnId);
+            successfulIds.add(txnId);
+            successCount++;
+          } else {
+            final errorMsg = res['error'] as String? ?? 'Sync failed';
+            await _syncQueueDao.updateStatus(
+              id: pendingItems[i].id,
+              status: 'failed',
+              errorMessage: errorMsg,
+            );
+            await _syncQueueDao.incrementRetryCount(pendingItems[i].id);
+            errors.add(SyncError(
+              transactionId: txnId,
+              message: errorMsg,
+              retryCount: pendingItems[i].retryCount + 1,
+            ));
+            failureCount++;
+          }
+        }
+      } else {
+        for (final item in pendingItems) {
+          await _transactionsDao.markAsSynced(item.transactionId);
+          await _syncQueueDao.removeByTransactionId(item.transactionId);
+          successfulIds.add(item.transactionId);
+          successCount++;
+        }
+      }
+    } catch (e) {
+      for (final item in pendingItems) {
+        await _syncQueueDao.updateStatus(
+          id: item.id,
+          status: 'failed',
+          errorMessage: e.toString(),
+        );
+        await _syncQueueDao.incrementRetryCount(item.id);
+        errors.add(SyncError(
+          transactionId: item.transactionId,
+          message: e.toString(),
+          retryCount: item.retryCount + 1,
+        ));
+        failureCount++;
+      }
+    } finally {
+      _isSyncing = false;
+      _lastSyncAt = DateTime.now();
+      if (failureCount == 0) {
+        _syncStatusController.add(SyncStatus.success);
+      } else {
+        _syncStatusController.add(SyncStatus.error);
+      }
+    }
+
+    return SyncResult(
+      totalItems: pendingItems.length,
+      successCount: successCount,
+      failureCount: failureCount,
+      successfulIds: successfulIds,
+      errors: errors,
+    );
+  }
+
+  @override
+  Future<bool> syncTransaction(String transactionId) async {
+    final txnData = await _transactionsDao.getTransactionById(transactionId);
+    if (txnData == null) return false;
+
+    if (!await _connectivityChecker.checkConnectivity()) return false;
+
+    final txn = _transactionsDao.toDomain(txnData);
+    try {
+      final response = await _apiClient.post<Map<String, dynamic>>(
+        Endpoints.transactions,
+        data: txn.toJson(),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        await _transactionsDao.markAsSynced(transactionId);
+        await _syncQueueDao.removeByTransactionId(transactionId);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  @override
+  Future<SyncQueueStatus> getSyncQueueStatus() async {
+    final pendingCount = await _syncQueueDao.getPendingCount();
+    final failedCount = await _syncQueueDao.getFailedCount();
+    return SyncQueueStatus(
+      pendingCount: pendingCount,
+      failedCount: failedCount,
+      totalCount: pendingCount + failedCount,
+      lastSyncAt: _lastSyncAt,
+    );
+  }
+
+  @override
+  Future<void> clearSyncQueue() async {
+    await _syncQueueDao.clearSyncedItems();
+  }
+
+  @override
+  Future<void> addToSyncQueue(Transaction transaction) async {
+    await _syncQueueDao.addToQueue(
+      id: _uuid.v4(),
+      transactionId: transaction.id,
+      payload: jsonEncode(transaction.toJson()),
+    );
+  }
+
+  @override
+  Future<void> removeFromSyncQueue(String transactionId) async {
+    await _syncQueueDao.removeByTransactionId(transactionId);
+  }
+
+  @override
+  Future<List<SyncQueueItem>> getFailedSyncItems() async {
+    final items = await _syncQueueDao.getFailedItems();
+    return items.map((item) {
+      Map<String, dynamic> payload = {};
+      try {
+        payload = jsonDecode(item.payload) as Map<String, dynamic>;
+      } catch (_) {}
+      return SyncQueueItem(
+        id: item.id,
+        transactionId: item.transactionId,
+        payload: payload,
+        retryCount: item.retryCount,
+        status: item.status,
+        errorMessage: item.errorMessage,
+        createdAt: item.createdAt,
+        lastAttemptAt: item.lastAttemptAt,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<SyncResult> retryFailedSyncs() async {
+    final failedItems = await _syncQueueDao.getFailedItems();
+    for (final item in failedItems) {
+      await _syncQueueDao.updateStatus(id: item.id, status: 'pending');
+    }
+    return syncPendingTransactions();
+  }
+
+  @override
+  Stream<SyncStatus> watchSyncStatus() {
+    return _syncStatusController.stream;
+  }
+
+  @override
+  Future<bool> isSyncInProgress() async {
+    return _isSyncing;
+  }
+
+  @override
+  Future<void> cancelSync() async {
+    _isSyncing = false;
+    _syncStatusController.add(SyncStatus.idle);
+  }
+}
+
+// Made with Bob
