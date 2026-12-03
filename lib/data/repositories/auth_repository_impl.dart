@@ -43,6 +43,7 @@ class AuthRepositoryImpl extends CountyScopedRepository
 
     await _jwtStorage.saveAccessToken(authResult.accessToken);
     await _jwtStorage.saveRefreshToken(authResult.refreshToken);
+    await _jwtStorage.saveCountyId(authResult.user.countyId);
 
     return authResult;
   }

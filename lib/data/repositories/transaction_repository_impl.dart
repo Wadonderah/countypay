@@ -177,6 +177,13 @@ class TransactionRepositoryImpl extends CountyScopedRepository
     required String status,
     String? notes,
   }) async {
+    final existingData = await _transactionsDao.getTransactionById(id);
+    if (existingData == null) {
+      throw Exception('Transaction not found');
+    }
+    final existingTxn = _transactionsDao.toDomain(existingData);
+    assertSameCounty(existingTxn.countyId);
+
     await _transactionsDao.updateTransactionStatus(
       id: id,
       status: status,
@@ -188,9 +195,7 @@ class TransactionRepositoryImpl extends CountyScopedRepository
       throw Exception('Transaction not found after update');
     }
 
-    final domainTxn = _transactionsDao.toDomain(updatedData);
-    assertSameCounty(domainTxn.countyId);
-    return domainTxn;
+    return _transactionsDao.toDomain(updatedData);
   }
 
   @override
