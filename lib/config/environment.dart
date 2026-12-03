@@ -1,53 +1,56 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-
-/// Environment configuration
+/// Non-secret client configuration supplied at build time with --dart-define.
+/// Never put API credentials or private keys in a Flutter build.
 class Environment {
-  /// Load environment variables
-  static Future<void> load() async {
-    await dotenv.load(fileName: '.env');
-  }
+  static const _environment = String.fromEnvironment(
+    'ENVIRONMENT',
+    defaultValue: 'development',
+  );
+  static const _apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:3000/api',
+  );
+  static const _websocketUrl = String.fromEnvironment(
+    'WEBSOCKET_URL',
+    defaultValue: 'http://localhost:3000',
+  );
+  static const _appName = String.fromEnvironment(
+    'APP_NAME',
+    defaultValue: 'CountyPay',
+  );
+  static const _appVersion = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '1.0.0',
+  );
+  static const _enableOfflineMode = bool.fromEnvironment(
+    'ENABLE_OFFLINE_MODE',
+    defaultValue: true,
+  );
+  static const _enableBiometricAuth = bool.fromEnvironment(
+    'ENABLE_BIOMETRIC_AUTH',
+    defaultValue: false,
+  );
+  static const _enableAnalytics = bool.fromEnvironment(
+    'ENABLE_ANALYTICS',
+    defaultValue: false,
+  );
+  static const _logLevel = String.fromEnvironment(
+    'LOG_LEVEL',
+    defaultValue: 'info',
+  );
 
-  /// Get environment name
-  static String get environment =>
-      dotenv.get('ENVIRONMENT', fallback: 'development');
+  /// Kept asynchronous so startup can preserve its existing initialization flow.
+  static Future<void> load() async {}
 
-  /// Check if running in development
+  static String get environment => _environment;
   static bool get isDevelopment => environment == 'development';
-
-  /// Check if running in production
   static bool get isProduction => environment == 'production';
-
-  /// API base URL
-  static String get apiBaseUrl =>
-      dotenv.get('API_BASE_URL', fallback: 'http://localhost:3000/api');
-
-  /// WebSocket URL
-  static String get websocketUrl =>
-      dotenv.get('WEBSOCKET_URL', fallback: 'http://localhost:3000');
-
-  /// WebSocket base URL (alias for compatibility)
+  static String get apiBaseUrl => _apiBaseUrl;
+  static String get websocketUrl => _websocketUrl;
   static String get wsBaseUrl => websocketUrl;
-
-  /// App name
-  static String get appName => dotenv.get('APP_NAME', fallback: 'CountyPay');
-
-  /// App version
-  static String get appVersion => dotenv.get('APP_VERSION', fallback: '1.0.0');
-
-  /// Enable offline mode
-  static bool get enableOfflineMode =>
-      dotenv.get('ENABLE_OFFLINE_MODE', fallback: 'true') == 'true';
-
-  /// Enable biometric authentication
-  static bool get enableBiometricAuth =>
-      dotenv.get('ENABLE_BIOMETRIC_AUTH', fallback: 'false') == 'true';
-
-  /// Enable analytics
-  static bool get enableAnalytics =>
-      dotenv.get('ENABLE_ANALYTICS', fallback: 'false') == 'true';
-
-  /// Log level
-  static String get logLevel => dotenv.get('LOG_LEVEL', fallback: 'info');
+  static String get appName => _appName;
+  static String get appVersion => _appVersion;
+  static bool get enableOfflineMode => _enableOfflineMode;
+  static bool get enableBiometricAuth => _enableBiometricAuth;
+  static bool get enableAnalytics => _enableAnalytics;
+  static String get logLevel => _logLevel;
 }
-
-// Made with Bob

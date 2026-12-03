@@ -15,6 +15,13 @@ class MpesaRepositoryImpl implements MpesaRepositoryInterface {
     required String accountReference,
     required String transactionDesc,
   }) async {
+    if (!await isMpesaAvailable()) {
+      return const MpesaPaymentResult(
+        success: false,
+        customerMessage: 'M-Pesa is unavailable in this environment.',
+      );
+    }
+
     final formattedPhone = formatPhoneNumber(phoneNumber);
     final response = await _apiClient.post<Map<String, dynamic>>(
       Endpoints.mpesaStkPush,
@@ -38,7 +45,16 @@ class MpesaRepositoryImpl implements MpesaRepositoryInterface {
   }
 
   @override
-  Future<MpesaPaymentStatus> queryPaymentStatus(String checkoutRequestId) async {
+  Future<MpesaPaymentStatus> queryPaymentStatus(
+    String checkoutRequestId,
+  ) async {
+    if (!await isMpesaAvailable()) {
+      return const MpesaPaymentStatus(
+        resultCode: '-1',
+        resultDesc: 'M-Pesa is unavailable in this environment.',
+      );
+    }
+
     final response = await _apiClient.get<Map<String, dynamic>>(
       Endpoints.mpesaQuery,
       queryParameters: {'checkoutRequestId': checkoutRequestId},
@@ -76,8 +92,11 @@ class MpesaRepositoryImpl implements MpesaRepositoryInterface {
   @override
   Future<bool> isMpesaAvailable() async {
     try {
-      final response = await _apiClient.get<Map<String, dynamic>>('${Endpoints.mpesa}/status');
-      return response.statusCode == 200;
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        Endpoints.mpesaStatus,
+      );
+      final data = response.data?['data'];
+      return data is Map<String, dynamic> && data['enabled'] == true;
     } catch (_) {
       return false;
     }

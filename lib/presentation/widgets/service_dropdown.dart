@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/entities/revenue_service.dart';
 import '../blocs/service/service_cubit.dart';
@@ -12,12 +12,12 @@ class ServiceDropdown extends StatefulWidget {
   final bool enabled;
 
   const ServiceDropdown({
-    Key? key,
+    super.key,
     this.selectedService,
     required this.onServiceSelected,
     this.hint,
     this.enabled = true,
-  }) : super(key: key);
+  });
 
   @override
   State<ServiceDropdown> createState() => _ServiceDropdownState();

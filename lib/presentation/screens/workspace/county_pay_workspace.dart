@@ -1,15 +1,21 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
-import 'package:qr_code_scanner/qr_code_scanner.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/routes.dart';
 import '../../../core/utils/bill_qr_payload.dart';
 import '../../../core/utils/platform_utils.dart';
+import '../../blocs/auth/auth_cubit.dart';
+import '../../blocs/auth/auth_state.dart';
 
-enum _Role { officer, supervisor, cfo }
+part 'county_pay_workspace_collection_pages.dart';
+
+enum _Role { officer, supervisor, cfo, admin }
 
 class CountyPayWorkspace extends StatefulWidget {
   const CountyPayWorkspace({
@@ -71,7 +77,6 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
         AppRoutes.transactionHistory,
         Icons.receipt_long_outlined,
       ),
-      _NavItem('Services', AppRoutes.manageServices, Icons.grid_view_rounded),
       _NavItem('Profile', AppRoutes.profile, Icons.person_outline_rounded),
       _NavItem('Settings', AppRoutes.settings, Icons.settings_outlined),
     ],
@@ -95,7 +100,7 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
       _NavItem('Reports', AppRoutes.reports, Icons.description_outlined),
       _NavItem('Profile', AppRoutes.profile, Icons.person_outline_rounded),
     ],
-    _Role.cfo => const [
+    _Role.cfo || _Role.admin => const [
       _NavItem(
         'Overview',
         AppRoutes.cfoDashboard,
@@ -121,13 +126,44 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
     return _NavItem(_titleForRoute(_route), _route, Icons.dashboard_outlined);
   }
 
-  void _navigate(String route, {String? roleName}) {
-    final nextRole = _roleFromName(roleName) ?? _role;
-    setState(() {
-      _route = route;
-      _role = nextRole;
-    });
-    Navigator.of(context).pushReplacementNamed(route, arguments: nextRole.name);
+  void _navigate(String route) {
+    if (!_canOpenRoute(route)) {
+      _showMessage('Your account role does not include that screen.');
+      return;
+    }
+    setState(() => _route = route);
+  }
+
+  bool _canOpenRoute(String route) {
+    const shared = {AppRoutes.profile, AppRoutes.settings, AppRoutes.about};
+    if (shared.contains(route)) return true;
+
+    final allowed = switch (_role) {
+      _Role.officer => {
+        AppRoutes.officerDashboard,
+        AppRoutes.newPayment,
+        AppRoutes.paymentMethod,
+        AppRoutes.transactionHistory,
+        AppRoutes.receiptPreview,
+        AppRoutes.qrScanner,
+      },
+      _Role.supervisor => {
+        AppRoutes.supervisorDashboard,
+        AppRoutes.wardPerformance,
+        AppRoutes.disputes,
+        AppRoutes.transactionHistory,
+        AppRoutes.reports,
+      },
+      _Role.cfo || _Role.admin => {
+        AppRoutes.cfoDashboard,
+        AppRoutes.transactionHistory,
+        AppRoutes.analytics,
+        AppRoutes.reports,
+        AppRoutes.manageServices,
+        AppRoutes.manageOfficers,
+      },
+    };
+    return allowed.contains(route);
   }
 
   void _showMessage(String message) {
@@ -235,7 +271,7 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Text(
-              _role == _Role.cfo
+              (_role == _Role.cfo || _role == _Role.admin)
                   ? 'FINANCE'
                   : _role == _Role.supervisor
                   ? 'FIELD OPERATIONS'
@@ -285,12 +321,12 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
                     ),
                   ),
                   const SizedBox(width: 9),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'All systems operational',
+                          'Offline-ready workspace',
                           style: TextStyle(
                             color: _navy,
                             fontSize: 11,
@@ -299,7 +335,7 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
                         ),
                         SizedBox(height: 3),
                         Text(
-                          'Demo workspace · Sample data',
+                          'Queued records sync when connected',
                           style: TextStyle(color: _muted, fontSize: 10),
                         ),
                       ],
@@ -314,37 +350,37 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
             child: Row(
               children: [
-                const CircleAvatar(
-                  radius: 18,
-                  backgroundColor: Color(0xFFE2F1EB),
-                  child: Text(
-                    'JW',
-                    style: TextStyle(
-                      color: _green,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
+                _accountAvatar(radius: 18),
                 const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Jane Wanjiku',
-                        style: TextStyle(
-                          color: _navy,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'Revenue officer',
-                        style: TextStyle(color: _muted, fontSize: 10),
-                      ),
-                    ],
+                Expanded(
+                  child: BlocBuilder<AuthCubit, AuthState>(
+                    builder: (context, state) {
+                      final user = state is AuthAuthenticated
+                          ? state.user
+                          : null;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user?.name ?? 'CountyPay user',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _navy,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            user?.email ?? _role.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: _muted, fontSize: 10),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 PopupMenuButton<String>(
@@ -375,48 +411,36 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
   }
 
   Widget _countyPicker() {
-    return PopupMenuButton<_Role>(
-      tooltip: 'Switch workspace role',
-      onSelected: (role) => _navigate(_homeForRole(role), roleName: role.name),
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: _Role.officer, child: Text('Revenue officer')),
-        PopupMenuItem(value: _Role.supervisor, child: Text('Supervisor')),
-        PopupMenuItem(value: _Role.cfo, child: Text('County finance lead')),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF5F8F7),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: _line),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.location_city_outlined, color: _green, size: 18),
-            const SizedBox(width: 9),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Nairobi City County',
-                    style: TextStyle(
-                      color: _navy,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F8F7),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: _line),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.account_balance_outlined, color: _green, size: 18),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'CountyPay workspace',
+                  style: TextStyle(
+                    color: _navy,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                   ),
-                  SizedBox(height: 3),
-                  Text(
-                    'Switch workspace role',
-                    style: TextStyle(color: _muted, fontSize: 9),
-                  ),
-                ],
-              ),
+                ),
+                SizedBox(height: 3),
+                Text(_role.label, style: TextStyle(color: _muted, fontSize: 9)),
+              ],
             ),
-            const Icon(Icons.unfold_more_rounded, color: _muted, size: 16),
-          ],
-        ),
+          ),
+          const Icon(Icons.verified_user_outlined, color: _green, size: 16),
+        ],
       ),
     );
   }
@@ -609,7 +633,7 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
           PopupMenuButton<String>(
             tooltip: 'Account',
             onSelected: (route) => route == 'logout'
-                ? _navigate(AppRoutes.login)
+                ? context.read<AuthCubit>().logout()
                 : _navigate(route),
             itemBuilder: (context) => const [
               PopupMenuItem(
@@ -624,20 +648,9 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
               PopupMenuDivider(),
               PopupMenuItem(value: 'logout', child: Text('Sign out')),
             ],
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.only(left: 8),
-              child: CircleAvatar(
-                radius: 18,
-                backgroundColor: Color(0xFFE2F1EB),
-                child: Text(
-                  'JW',
-                  style: TextStyle(
-                    color: _green,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
+              child: _accountAvatar(radius: 18),
             ),
           ),
           if (!wide && MediaQuery.sizeOf(context).width < 760)
@@ -677,11 +690,31 @@ class _CountyPayWorkspaceState extends State<CountyPayWorkspace> {
     );
   }
 
-  String _homeForRole(_Role role) => switch (role) {
-    _Role.officer => AppRoutes.officerDashboard,
-    _Role.supervisor => AppRoutes.supervisorDashboard,
-    _Role.cfo => AppRoutes.cfoDashboard,
-  };
+  Widget _accountAvatar({required double radius}) =>
+      BlocBuilder<AuthCubit, AuthState>(
+        builder: (context, state) {
+          final name = state is AuthAuthenticated ? state.user.name : '';
+          final initials = name
+              .trim()
+              .split(RegExp(r'\s+'))
+              .where((part) => part.isNotEmpty)
+              .take(2)
+              .map((part) => part[0].toUpperCase())
+              .join();
+          return CircleAvatar(
+            radius: radius,
+            backgroundColor: const Color(0xFFE2F1EB),
+            child: Text(
+              initials.isEmpty ? 'CP' : initials,
+              style: TextStyle(
+                color: _green,
+                fontSize: radius < 20 ? 10 : 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          );
+        },
+      );
 
   String _titleForRoute(String route) => switch (route) {
     AppRoutes.newPayment => 'New collection',
@@ -716,6 +749,7 @@ extension on _Role {
     _Role.officer => 'Revenue officer',
     _Role.supervisor => 'Supervisor',
     _Role.cfo => 'Finance lead',
+    _Role.admin => 'County administrator',
   };
 }
 
@@ -819,9 +853,32 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
   String _period = 'This week';
   String _query = '';
   String? _scannedBill;
-  bool _emailReceipts = true;
-  bool _syncOnWifi = false;
   bool _compactMode = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadPreferences());
+  }
+
+  Future<void> _loadPreferences() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _compactMode = preferences.getBool('workspace_compact_tables') ?? false;
+    });
+  }
+
+  void _setCompactMode(bool value) {
+    setState(() => _compactMode = value);
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (preferences) => preferences.setBool('workspace_compact_tables', value),
+      ),
+    );
+  }
+
+  void _update(VoidCallback callback) => setState(callback);
 
   @override
   void dispose() {
@@ -869,861 +926,6 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
           child: body,
         ),
       ),
-    );
-  }
-
-  Widget _overview() {
-    final cfo = widget.role == _Role.cfo;
-    final supervisor = widget.role == _Role.supervisor;
-    final title = cfo
-        ? 'Revenue at a glance'
-        : supervisor
-        ? 'Your wards, at a glance'
-        : 'Good morning, Jane';
-    final subtitle = cfo
-        ? 'County-wide collection performance and finance operations.'
-        : supervisor
-        ? 'Today’s collection activity across your assigned wards.'
-        : 'Here’s your collection activity for today.';
-    final metrics = cfo
-        ? const [
-            _MetricData(
-              'Revenue this month',
-              'KES 24.8M',
-              '+12.6%',
-              Icons.account_balance_wallet_outlined,
-              Color(0xFFE5F3EC),
-              Color(0xFF147D64),
-            ),
-            _MetricData(
-              'Successful collections',
-              '8,492',
-              '+8.2%',
-              Icons.check_circle_outline_rounded,
-              Color(0xFFEAF0FE),
-              Color(0xFF496BC0),
-            ),
-            _MetricData(
-              'Active revenue streams',
-              '36',
-              'Across 17 wards',
-              Icons.grid_view_rounded,
-              Color(0xFFFFF3E5),
-              Color(0xFFB87824),
-            ),
-            _MetricData(
-              'Needs attention',
-              '18',
-              '12 disputes · 6 sync',
-              Icons.error_outline_rounded,
-              Color(0xFFFFEDEA),
-              Color(0xFFBB604A),
-            ),
-          ]
-        : supervisor
-        ? const [
-            _MetricData(
-              'Today’s collections',
-              'KES 482,500',
-              '+9.4%',
-              Icons.payments_outlined,
-              Color(0xFFE5F3EC),
-              Color(0xFF147D64),
-            ),
-            _MetricData(
-              'Transactions',
-              '184',
-              '+16 today',
-              Icons.receipt_long_outlined,
-              Color(0xFFEAF0FE),
-              Color(0xFF496BC0),
-            ),
-            _MetricData(
-              'Wards monitored',
-              '8',
-              'All reporting',
-              Icons.location_city_outlined,
-              Color(0xFFFFF3E5),
-              Color(0xFFB87824),
-            ),
-            _MetricData(
-              'Open disputes',
-              '6',
-              '2 need review',
-              Icons.flag_outlined,
-              Color(0xFFFFEDEA),
-              Color(0xFFBB604A),
-            ),
-          ]
-        : const [
-            _MetricData(
-              'Collected today',
-              'KES 48,250',
-              '+12.8%',
-              Icons.payments_outlined,
-              Color(0xFFE5F3EC),
-              Color(0xFF147D64),
-            ),
-            _MetricData(
-              'Payments recorded',
-              '26',
-              '+4 vs yesterday',
-              Icons.receipt_long_outlined,
-              Color(0xFFEAF0FE),
-              Color(0xFF496BC0),
-            ),
-            _MetricData(
-              'Sync queue',
-              '3',
-              'Saved on device',
-              Icons.cloud_upload_outlined,
-              Color(0xFFFFF3E5),
-              Color(0xFFB87824),
-            ),
-            _MetricData(
-              'Collection target',
-              '76%',
-              'KES 15,750 to go',
-              Icons.flag_outlined,
-              Color(0xFFF1EAFE),
-              Color(0xFF795AB8),
-            ),
-          ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _PageIntro(
-          eyebrow: DateFormat(
-            'EEEE, d MMMM',
-          ).format(DateTime.now()).toUpperCase(),
-          title: title,
-          subtitle: subtitle,
-          trailing: Wrap(
-            spacing: 9,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => widget.onNavigate(AppRoutes.reports),
-                icon: const Icon(Icons.file_download_outlined, size: 17),
-                label: const Text('Export'),
-              ),
-              if (!cfo && !supervisor)
-                FilledButton.icon(
-                  onPressed: () => widget.onNavigate(AppRoutes.newPayment),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('New collection'),
-                  style: FilledButton.styleFrom(backgroundColor: _green),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final count = constraints.maxWidth > 1050
-                ? 4
-                : constraints.maxWidth > 690
-                ? 2
-                : 1;
-            final width = (constraints.maxWidth - ((count - 1) * 14)) / count;
-            return Wrap(
-              spacing: 14,
-              runSpacing: 14,
-              children: [
-                for (final metric in metrics)
-                  SizedBox(
-                    width: width,
-                    child: _StatCard(data: metric),
-                  ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 18),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final chart = _Panel(
-              title: cfo ? 'Monthly revenue' : 'Collection trend',
-              subtitle: cfo
-                  ? 'County total · KES'
-                  : 'Revenue collected over the last seven days',
-              action: _periodPicker(),
-              child: const _RevenueChart(),
-            );
-            final breakdown = _Panel(
-              title: cfo ? 'Collection channels' : 'Revenue by service',
-              subtitle: cfo
-                  ? 'Payment mix this month'
-                  : 'Today’s top earning services',
-              child: _breakdown(cfo: cfo),
-            );
-            if (constraints.maxWidth < 900) {
-              return Column(
-                children: [chart, const SizedBox(height: 16), breakdown],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 7, child: chart),
-                const SizedBox(width: 16),
-                Expanded(flex: 4, child: breakdown),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 18),
-        _Panel(
-          title: supervisor ? 'Latest ward collections' : 'Recent collections',
-          subtitle: 'Latest activity · Sample data',
-          action: TextButton(
-            onPressed: () => widget.onNavigate(AppRoutes.transactionHistory),
-            child: const Text('View all'),
-          ),
-          child: _transactionList(_sampleTransactions.take(4).toList()),
-        ),
-      ],
-    );
-  }
-
-  Widget _periodPicker() {
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: _period,
-        borderRadius: BorderRadius.circular(12),
-        items: const ['This week', 'This month', 'This year']
-            .map((value) => DropdownMenuItem(value: value, child: Text(value)))
-            .toList(),
-        onChanged: (value) => setState(() => _period = value ?? 'This week'),
-      ),
-    );
-  }
-
-  Widget _breakdown({required bool cfo}) {
-    final entries = cfo
-        ? const [
-            ('M-Pesa', 'KES 17.2M', 0.69, Color(0xFF147D64)),
-            ('Bank', 'KES 4.6M', 0.19, Color(0xFF5579C5)),
-            ('Cash', 'KES 3.0M', 0.12, Color(0xFFD08A35)),
-          ]
-        : const [
-            ('Business permits', 'KES 18,200', 0.82, Color(0xFF147D64)),
-            ('Market rent', 'KES 6,400', 0.58, Color(0xFF5579C5)),
-            ('Parking fees', 'KES 3,250', 0.36, Color(0xFFD08A35)),
-          ];
-    return Column(
-      children: [
-        for (final entry in entries) ...[
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: entry.$4,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  entry.$1,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                entry.$2,
-                style: const TextStyle(
-                  color: _ink,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 9),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: entry.$3,
-              minHeight: 6,
-              color: entry.$4,
-              backgroundColor: const Color(0xFFF0F3F2),
-            ),
-          ),
-          const SizedBox(height: 17),
-        ],
-        const SizedBox(height: 3),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => widget.onNavigate(
-              cfo ? AppRoutes.analytics : AppRoutes.manageServices,
-            ),
-            icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-            label: Text(cfo ? 'Open analytics' : 'All services'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _collections() {
-    final visible = _sampleTransactions.where((transaction) {
-      final matchesFilter = _filter == 'All' || transaction.status == _filter;
-      final matchesQuery =
-          _query.isEmpty ||
-          transaction.payer.toLowerCase().contains(_query.toLowerCase()) ||
-          transaction.reference.toLowerCase().contains(_query.toLowerCase()) ||
-          transaction.service.toLowerCase().contains(_query.toLowerCase());
-      return matchesFilter && matchesQuery;
-    }).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _PageIntro(
-          eyebrow: 'FIELD ACTIVITY',
-          title: 'Collections',
-          subtitle:
-              'Track receipts and payment status across recent collections.',
-          trailing: FilledButton.icon(
-            onPressed: () => widget.onNavigate(AppRoutes.newPayment),
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('New collection'),
-            style: FilledButton.styleFrom(backgroundColor: _green),
-          ),
-        ),
-        const SizedBox(height: 22),
-        _Panel(
-          title: 'All transactions',
-          subtitle: 'Your most recent activity · Demo records',
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      onChanged: (value) => setState(() => _query = value),
-                      decoration: const InputDecoration(
-                        hintText: 'Search by receipt, payer, or service',
-                        prefixIcon: Icon(Icons.search_rounded),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  PopupMenuButton<String>(
-                    initialValue: _filter,
-                    onSelected: (value) => setState(() => _filter = value),
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'All', child: Text('All statuses')),
-                      PopupMenuItem(value: 'Paid', child: Text('Paid')),
-                      PopupMenuItem(value: 'Pending', child: Text('Pending')),
-                    ],
-                    child: OutlinedButton.icon(
-                      onPressed: null,
-                      icon: const Icon(Icons.tune_rounded, size: 17),
-                      label: Text(_filter == 'All' ? 'Filter' : _filter),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 15),
-              if (visible.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Text(
-                    'No collections match this search.',
-                    style: TextStyle(color: _muted),
-                  ),
-                )
-              else
-                _transactionList(visible),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _newPayment() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _PageIntro(
-          eyebrow: 'COLLECT REVENUE',
-          title: 'New collection',
-          subtitle:
-              'Record a county payment. Review details before continuing.',
-        ),
-        const SizedBox(height: 20),
-        _previewBanner(
-          'Preview mode · Collections are not submitted to the payment service.',
-        ),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final content = _Panel(
-              title: 'Collection details',
-              subtitle: 'Enter the bill and payer information',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => widget.onNavigate(AppRoutes.qrScanner),
-                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                      label: const Text('Scan bill QR'),
-                    ),
-                  ),
-                  DropdownButtonFormField<String>(
-                    initialValue: _service,
-                    decoration: const InputDecoration(
-                      labelText: 'Revenue service',
-                      prefixIcon: Icon(Icons.receipt_long_outlined),
-                    ),
-                    items:
-                        const [
-                              'Single business permit',
-                              'Market stall rent',
-                              'Parking fee',
-                              'Land rates',
-                            ]
-                            .map(
-                              (service) => DropdownMenuItem(
-                                value: service,
-                                child: Text(service),
-                              ),
-                            )
-                            .toList(),
-                    onChanged: (value) =>
-                        setState(() => _service = value ?? _service),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _amount,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      prefixText: 'KES  ',
-                      prefixIcon: Icon(Icons.payments_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _payer,
-                    decoration: const InputDecoration(
-                      labelText: 'Payer name',
-                      prefixIcon: Icon(Icons.person_outline_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _account,
-                    decoration: const InputDecoration(
-                      labelText: 'Bill or account reference',
-                      prefixIcon: Icon(Icons.tag_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  if (_method == 'M-Pesa')
-                    TextField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Payer phone number',
-                        hintText: '07XX XXX XXX',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                      ),
-                    ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Payment method',
-                    style: TextStyle(
-                      color: _ink,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 9),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: 'M-Pesa',
-                        label: Text('M-Pesa'),
-                        icon: Icon(Icons.phone_android_rounded),
-                      ),
-                      ButtonSegment(
-                        value: 'Cash',
-                        label: Text('Cash'),
-                        icon: Icon(Icons.payments_outlined),
-                      ),
-                    ],
-                    selected: {_method},
-                    onSelectionChanged: (value) =>
-                        setState(() => _method = value.first),
-                  ),
-                  if (_scannedBill != null) ...[
-                    const SizedBox(height: 12),
-                    _previewBanner(
-                      'Bill details loaded from QR. Review each field before continuing.',
-                    ),
-                  ],
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _continueCollection,
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      label: const Text('Review collection'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _green,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-            if (constraints.maxWidth < 900) return content;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 7, child: content),
-                const SizedBox(width: 16),
-                Expanded(
-                  flex: 4,
-                  child: _Panel(
-                    title: 'Quick guidance',
-                    subtitle: 'Keep collections accurate',
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _GuidanceRow(
-                          icon: Icons.verified_outlined,
-                          text:
-                              'Confirm the service and amount against the bill.',
-                        ),
-                        SizedBox(height: 15),
-                        _GuidanceRow(
-                          icon: Icons.phone_iphone_rounded,
-                          text:
-                              'For M-Pesa, check the payer’s number before continuing.',
-                        ),
-                        SizedBox(height: 15),
-                        _GuidanceRow(
-                          icon: Icons.cloud_off_outlined,
-                          text:
-                              'Offline records stay on this device until sync is available.',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  void _continueCollection() {
-    final amount = double.tryParse(_amount.text.trim());
-    if (amount == null || !amount.isFinite || amount <= 0) {
-      widget.onMessage('Enter an amount greater than zero.');
-      return;
-    }
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.fact_check_outlined, color: _green, size: 32),
-        title: const Text('Review collection'),
-        content: Text(
-          '$_service\n${_currency.format(amount)}\n$_method · Preview only',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Edit details'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              widget.onNavigate(AppRoutes.paymentMethod);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _paymentMethodPage() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _PageIntro(
-          eyebrow: 'PAYMENT',
-          title: 'Choose a method',
-          subtitle: 'Select how this collection will be recorded.',
-        ),
-        const SizedBox(height: 20),
-        _previewBanner('Preview mode · This screen does not charge a payer.'),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) => Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              SizedBox(
-                width: constraints.maxWidth > 850
-                    ? (constraints.maxWidth - 16) / 2
-                    : constraints.maxWidth,
-                child: _MethodCard(
-                  icon: Icons.phone_android_rounded,
-                  iconColor: const Color(0xFF178A5B),
-                  title: 'M-Pesa STK Push',
-                  description:
-                      'Send a secure payment prompt to the payer’s phone.',
-                  detail: 'Payer confirms with their M-Pesa PIN',
-                  onTap: () => _showPaymentPreview('M-Pesa STK Push'),
-                ),
-              ),
-              SizedBox(
-                width: constraints.maxWidth > 850
-                    ? (constraints.maxWidth - 16) / 2
-                    : constraints.maxWidth,
-                child: _MethodCard(
-                  icon: Icons.payments_outlined,
-                  iconColor: const Color(0xFF4E73C2),
-                  title: 'Cash collection',
-                  description:
-                      'Record a cash payment received at the service point.',
-                  detail: 'Issue a digital receipt immediately',
-                  onTap: () => _showPaymentPreview('Cash collection'),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _Panel(
-          title: 'Payment security',
-          subtitle: 'Clear status, every step of the way',
-          child: const _GuidanceRow(
-            icon: Icons.shield_outlined,
-            text:
-                'M-Pesa payments remain pending until the provider confirms the result.',
-          ),
-        ),
-      ],
-    );
-  }
-
-  void _showPaymentPreview(String method) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.check_circle_outline_rounded,
-          color: _green,
-          size: 32,
-        ),
-        title: const Text('Preview collection recorded'),
-        content: Text('$method\nReference CP-2085\nNo payment was sent.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              widget.onNavigate(AppRoutes.receiptPreview);
-            },
-            child: const Text('View receipt'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _receipt() {
-    const receiptUri =
-        'countypay://receipt?v=1&reference=CP-2084&amountMinor=850000';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _PageIntro(
-          eyebrow: 'DIGITAL RECEIPT',
-          title: 'Receipt preview',
-          subtitle: 'A clean, shareable record for the payer.',
-          trailing: OutlinedButton.icon(
-            onPressed: () => widget.onMessage(
-              'Receipt export is available when connected to production services.',
-            ),
-            icon: const Icon(Icons.ios_share_rounded, size: 17),
-            label: const Text('Share receipt'),
-          ),
-        ),
-        const SizedBox(height: 20),
-        _previewBanner('Sample receipt · This is not proof of a live payment.'),
-        const SizedBox(height: 16),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: _line),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0D142F3B),
-                    blurRadius: 24,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE6F4ED),
-                      borderRadius: BorderRadius.circular(17),
-                    ),
-                    child: const Icon(
-                      Icons.account_balance_rounded,
-                      color: _green,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'NAIROBI CITY COUNTY',
-                    style: TextStyle(
-                      color: _ink,
-                      letterSpacing: 1.1,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Official revenue receipt',
-                    style: TextStyle(color: _muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'KES 8,500',
-                    style: TextStyle(
-                      color: _ink,
-                      fontSize: 34,
-                      letterSpacing: -1.1,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  const _StatusTag(label: 'SAMPLE · PAID', positive: true),
-                  const SizedBox(height: 22),
-                  const Divider(color: _line),
-                  const SizedBox(height: 14),
-                  const _ReceiptLine(label: 'Receipt number', value: 'CP-2084'),
-                  const _ReceiptLine(
-                    label: 'Service',
-                    value: 'Business permit',
-                  ),
-                  const _ReceiptLine(label: 'Payer', value: 'Amina Wanjiku'),
-                  const _ReceiptLine(
-                    label: 'Payment method',
-                    value: 'M-Pesa · QHG7K2L9',
-                  ),
-                  const _ReceiptLine(
-                    label: 'Date and time',
-                    value: '03 Dec 2026 · 08:42 EAT',
-                  ),
-                  const SizedBox(height: 18),
-                  QrImageView(
-                    data: receiptUri,
-                    size: 124,
-                    backgroundColor: Colors.white,
-                  ),
-                  const SizedBox(height: 7),
-                  const Text(
-                    'Scan to verify this receipt',
-                    style: TextStyle(color: _muted, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _qrScanner() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _PageIntro(
-          eyebrow: 'BILL INTAKE',
-          title: 'Scan a bill QR',
-          subtitle:
-              'Bring bill details into a collection without retyping them.',
-        ),
-        const SizedBox(height: 20),
-        _previewBanner(
-          'Scanned details are untrusted until you review them. Scanning never submits a payment.',
-        ),
-        const SizedBox(height: 16),
-        _Panel(
-          title: 'QR bill reader',
-          subtitle:
-              'Scan a version 1 CountyPay bill code or paste the link below',
-          child: _BillQrReader(
-            onScanned: (payload) {
-              setState(() => _scannedBill = payload);
-              try {
-                final bill = BillQrPayload.parse(payload);
-                widget.onMessage(
-                  'Bill loaded: ${bill.service} · ${_currency.format(bill.amountMinor / 100)}',
-                );
-              } on FormatException catch (error) {
-                widget.onMessage(error.message);
-              }
-            },
-          ),
-        ),
-        if (_scannedBill != null) ...[
-          const SizedBox(height: 16),
-          _Panel(
-            title: 'Scanned content',
-            subtitle: 'Review before moving to the collection form',
-            child: SelectableText(
-              _scannedBill!,
-              style: const TextStyle(color: _ink, fontSize: 12),
-            ),
-          ),
-        ],
-        const SizedBox(height: 14),
-        TextButton.icon(
-          onPressed: () => widget.onNavigate(AppRoutes.newPayment),
-          icon: const Icon(Icons.arrow_back_rounded),
-          label: const Text('Back to collection form'),
-        ),
-      ],
     );
   }
 
@@ -2470,6 +1672,8 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
   }
 
   Widget _profile() {
+    final authState = context.watch<AuthCubit>().state;
+    final user = authState is AuthAuthenticated ? authState.user : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2481,18 +1685,18 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
         const SizedBox(height: 20),
         _Panel(
           title: 'Personal information',
-          subtitle: 'Sample workspace profile',
+          subtitle: 'Details from your signed-in account',
           child: Column(
-            children: const [
-              _ProfileLine(label: 'Full name', value: 'Jane Wanjiku'),
+            children: [
+              _ProfileLine(label: 'Full name', value: user?.name ?? '—'),
+              _ProfileLine(label: 'Work email', value: user?.email ?? '—'),
+              _ProfileLine(label: 'Role', value: user?.role ?? '—'),
+              _ProfileLine(label: 'County ID', value: user?.countyId ?? '—'),
               _ProfileLine(
-                label: 'Work email',
-                value: 'jane.wanjiku@nairobi.go.ke',
+                label: 'Ward ID',
+                value: user?.wardId ?? 'Not assigned',
               ),
-              _ProfileLine(label: 'Role', value: 'Revenue officer'),
-              _ProfileLine(label: 'County', value: 'Nairobi City County'),
-              _ProfileLine(label: 'Assigned ward', value: 'Westlands'),
-              _ProfileLine(label: 'Staff ID', value: 'NCC-RO-0184'),
+              _ProfileLine(label: 'Staff ID', value: user?.id ?? '—'),
             ],
           ),
         ),
@@ -2513,7 +1717,8 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
               _ActionListTile(
                 icon: Icons.devices_outlined,
                 title: 'Signed-in devices',
-                subtitle: 'This Windows desktop · Active now',
+                subtitle:
+                    'Session details are managed by your account service.',
                 onTap: () => widget.onMessage(
                   'Device management is ready for the connected account service.',
                 ),
@@ -2532,7 +1737,7 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
         _PageIntro(
           eyebrow: 'PREFERENCES',
           title: 'Settings',
-          subtitle: 'Tune receipts, synchronization, and your workspace.',
+          subtitle: 'Adjust the workspace density and appearance.',
         ),
         const SizedBox(height: 20),
         _Panel(
@@ -2542,46 +1747,8 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
             children: [
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                value: _emailReceipts,
-                onChanged: (value) => setState(() => _emailReceipts = value),
-                title: const Text(
-                  'Email receipt copies',
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Send a copy to the payer when an email is available.',
-                  style: TextStyle(color: _muted, fontSize: 11),
-                ),
-                activeThumbColor: _green,
-              ),
-              const Divider(color: _line),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: _syncOnWifi,
-                onChanged: (value) => setState(() => _syncOnWifi = value),
-                title: const Text(
-                  'Sync only on Wi-Fi',
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Keep queued collections on this device until Wi-Fi is available.',
-                  style: TextStyle(color: _muted, fontSize: 11),
-                ),
-                activeThumbColor: _green,
-              ),
-              const Divider(color: _line),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
                 value: _compactMode,
-                onChanged: (value) => setState(() => _compactMode = value),
+                onChanged: _setCompactMode,
                 title: const Text(
                   'Compact tables',
                   style: TextStyle(
@@ -2604,8 +1771,8 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
           title: 'Language and appearance',
           subtitle: 'More workspace preferences',
           child: const _GuidanceRow(
-            icon: Icons.language_rounded,
-            text: 'English · Light theme · CountyPay green',
+            icon: Icons.brightness_auto_outlined,
+            text: 'English · follows your device theme · CountyPay green',
           ),
         ),
       ],
@@ -2764,7 +1931,10 @@ class _WorkspacePageBodyState extends State<_WorkspacePageBody> {
           InkWell(
             onTap: () => widget.onNavigate(AppRoutes.receiptPreview),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+              padding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: _compactMode ? 8 : 14,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -3677,119 +2847,5 @@ class _AboutFeature extends StatelessWidget {
         ),
       ],
     ),
-  );
-}
-
-class _BillQrReader extends StatefulWidget {
-  const _BillQrReader({required this.onScanned});
-  final ValueChanged<String> onScanned;
-  @override
-  State<_BillQrReader> createState() => _BillQrReaderState();
-}
-
-class _BillQrReaderState extends State<_BillQrReader> {
-  final _key = GlobalKey(debugLabel: 'county-pay-qr-reader');
-  final _input = TextEditingController();
-  QRViewController? _controller;
-  bool _permissionGranted = true;
-  bool _accepted = false;
-  @override
-  void dispose() {
-    _input.dispose();
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  void _submit(String raw) {
-    if (_accepted || raw.trim().isEmpty) return;
-    _accepted = true;
-    final controller = _controller;
-    if (controller != null) {
-      unawaited(controller.pauseCamera().catchError((Object _) {}));
-    }
-    widget.onScanned(raw.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (PlatformUtils.isMobile && _permissionGranted)
-        SizedBox(
-          height: 280,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: QRView(
-              key: _key,
-              onQRViewCreated: (controller) {
-                _controller = controller;
-                controller.scannedDataStream.listen((barcode) {
-                  if (barcode.code != null) _submit(barcode.code!);
-                });
-              },
-              onPermissionSet: (_, granted) {
-                if (mounted) setState(() => _permissionGranted = granted);
-              },
-              overlay: QrScannerOverlayShape(
-                borderColor: const Color(0xFF74C7A1),
-                borderRadius: 14,
-                borderLength: 25,
-                borderWidth: 5,
-                cutOutSize: 208,
-              ),
-            ),
-          ),
-        )
-      else
-        Container(
-          height: 210,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF2F6F4),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.qr_code_2_rounded,
-                color: Color(0xFF147D64),
-                size: 52,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                PlatformUtils.isMobile
-                    ? 'Camera access is unavailable'
-                    : 'Paste a bill QR link on this device',
-                style: const TextStyle(color: Color(0xFF75858B), fontSize: 11),
-              ),
-            ],
-          ),
-        ),
-      const SizedBox(height: 14),
-      TextField(
-        controller: _input,
-        decoration: const InputDecoration(
-          labelText: 'Paste bill link',
-          hintText: 'countypay://bill?v=1&service=…',
-          prefixIcon: Icon(Icons.link_rounded),
-        ),
-      ),
-      const SizedBox(height: 11),
-      Align(
-        alignment: Alignment.centerRight,
-        child: FilledButton.icon(
-          onPressed: () {
-            _accepted = false;
-            _submit(_input.text);
-          },
-          icon: const Icon(Icons.check_rounded, size: 17),
-          label: const Text('Use bill details'),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF147D64),
-          ),
-        ),
-      ),
-    ],
   );
 }

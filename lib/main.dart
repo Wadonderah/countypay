@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:material_ui/material_ui.dart';
 import 'package:logger/logger.dart';
 
 import 'app.dart';
 import 'config/environment.dart';
 import 'core/di/service_locator.dart';
+// sqlite3_flutter_libs is native-only; stub it out on web.
+import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart'
+    if (dart.library.html) 'package:countypay/shims/sqlite3_flutter_libs_stub.dart';
 
 /// Global logger instance
 final logger = Logger(
@@ -19,32 +21,15 @@ final logger = Logger(
 );
 
 void main() async {
-  // Ensure Flutter is initialized
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load environment variables
+  // Apply sqlite3 workaround on old Android versions before opening any DB.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+  }
+
   await Environment.load();
-
-  // Set preferred orientations
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  // Set system UI overlay style
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
-
-  // Initialize services
   await _initializeServices();
-
-  // Run app with error handling
   runApp(const CountyPayApp());
 }
 

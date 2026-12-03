@@ -54,39 +54,6 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  /// Register new user
-  Future<void> register({
-    required String email,
-    required String password,
-    required String name,
-    required String role,
-    required String countyId,
-    String? wardId,
-    String? phoneNumber,
-  }) async {
-    try {
-      emit(const AuthLoading());
-
-      final result = await _authRepository.register(
-        email: email,
-        password: password,
-        name: name,
-        role: role,
-        countyId: countyId,
-        wardId: wardId,
-        phoneNumber: phoneNumber,
-      );
-
-      // Store tokens
-      await _jwtStorage.saveAccessToken(result.accessToken);
-      await _jwtStorage.saveRefreshToken(result.refreshToken);
-
-      emit(AuthAuthenticated(user: result.user, token: result.accessToken));
-    } catch (e) {
-      emit(AuthError(e.toString()));
-    }
-  }
-
   /// Refresh access token
   Future<void> refreshToken() async {
     try {

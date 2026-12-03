@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'config/environment.dart';
@@ -17,6 +17,8 @@ import 'presentation/blocs/mpesa/mpesa_cubit.dart';
 import 'presentation/blocs/service/service_cubit.dart';
 import 'presentation/blocs/sync/sync_cubit.dart';
 import 'presentation/blocs/transaction/transaction_cubit.dart';
+import 'presentation/blocs/auth/auth_state.dart';
+import 'presentation/screens/auth/auth_gate.dart';
 import 'presentation/screens/auth/forgot_password_screen.dart';
 import 'presentation/screens/auth/login_screen.dart';
 import 'presentation/screens/workspace/county_pay_workspace.dart';
@@ -86,8 +88,8 @@ class CountyPayApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: lightTheme,
           darkTheme: darkTheme,
-          themeMode: ThemeMode.light,
-          initialRoute: AppRoutes.initial,
+          themeMode: ThemeMode.system,
+          home: const AuthGate(),
           onGenerateRoute: _onGenerateRoute,
           onUnknownRoute: (settings) {
             return MaterialPageRoute(
@@ -139,14 +141,65 @@ class CountyPayApp extends StatelessWidget {
     if (routeName == null || !workspaceRoutes.contains(routeName)) return null;
 
     return MaterialPageRoute(
-      builder: (context) => CountyPayWorkspace(
-        initialRoute: routeName,
-        roleName: settings.arguments is String
-            ? settings.arguments! as String
-            : null,
-      ),
+      builder: (context) => _GuardedWorkspaceRoute(route: routeName),
       settings: settings,
     );
+  }
+}
+
+class _GuardedWorkspaceRoute extends StatelessWidget {
+  const _GuardedWorkspaceRoute({required this.route});
+
+  final String route;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<AuthCubit, AuthState>(
+      builder: (context, state) {
+        if (state is! AuthAuthenticated) return const LoginScreen();
+
+        final role = state.user.role.toLowerCase();
+        final homeRoute = AuthGate.homeRouteForRole(role);
+        if (homeRoute == null) return const AuthGate();
+
+        return CountyPayWorkspace(
+          initialRoute: _canAccess(role, route) ? route : homeRoute,
+          roleName: role,
+        );
+      },
+    );
+  }
+
+  bool _canAccess(String role, String route) {
+    const shared = {AppRoutes.profile, AppRoutes.settings, AppRoutes.about};
+    if (shared.contains(route)) return true;
+    final roleRoutes = switch (role) {
+      'officer' => {
+        AppRoutes.officerDashboard,
+        AppRoutes.newPayment,
+        AppRoutes.paymentMethod,
+        AppRoutes.transactionHistory,
+        AppRoutes.receiptPreview,
+        AppRoutes.qrScanner,
+      },
+      'supervisor' => {
+        AppRoutes.supervisorDashboard,
+        AppRoutes.wardPerformance,
+        AppRoutes.disputes,
+        AppRoutes.transactionHistory,
+        AppRoutes.reports,
+      },
+      'cfo' || 'admin' => {
+        AppRoutes.cfoDashboard,
+        AppRoutes.transactionHistory,
+        AppRoutes.analytics,
+        AppRoutes.reports,
+        AppRoutes.manageServices,
+        AppRoutes.manageOfficers,
+      },
+      _ => <String>{},
+    };
+    return roleRoutes.contains(route);
   }
 }
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/network/connectivity_checker.dart';
 import '../blocs/sync/sync_cubit.dart';
@@ -7,7 +7,7 @@ import '../blocs/sync/sync_state.dart';
 /// Banner that shows when the app is offline
 /// Displays sync status and pending transaction count
 class OfflineBanner extends StatelessWidget {
-  const OfflineBanner({Key? key}) : super(key: key);
+  const OfflineBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +122,7 @@ class OfflineBanner extends StatelessWidget {
 
 /// Compact version for use in app bars
 class OfflineBadge extends StatelessWidget {
-  const OfflineBadge({Key? key}) : super(key: key);
+  const OfflineBadge({super.key});
 
   @override
   Widget build(BuildContext context) {

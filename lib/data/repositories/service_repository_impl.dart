@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart';
 import '../../core/network/connectivity_checker.dart';
 import '../../domain/entities/revenue_service.dart' as domain;
 import '../../domain/entities/ward.dart' as domain_ward;
@@ -81,7 +80,7 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
       Endpoints.services,
       data: {
         'name': name,
-        if (description != null) 'description': description,
+        'description': ?description,
         'amountMinor': amountMinor,
         'serviceType': serviceType,
       },
@@ -109,11 +108,11 @@ class ServiceRepositoryImpl implements ServiceRepositoryInterface {
     final response = await _apiClient.put<Map<String, dynamic>>(
       Endpoints.serviceById(id),
       data: {
-        if (name != null) 'name': name,
-        if (description != null) 'description': description,
+        'name': ?name,
+        'description': ?description,
         if (amount != null) 'amountMinor': (amount * 100).round(),
-        if (serviceType != null) 'serviceType': serviceType,
-        if (isActive != null) 'isActive': isActive,
+        'serviceType': ?serviceType,
+        'isActive': ?isActive,
       },
     );
 

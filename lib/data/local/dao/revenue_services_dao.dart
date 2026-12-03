@@ -10,7 +10,7 @@ part 'revenue_services_dao.g.dart';
 @DriftAccessor(tables: [RevenueServices, Wards])
 class RevenueServicesDao extends DatabaseAccessor<AppDatabase>
     with _$RevenueServicesDaoMixin {
-  RevenueServicesDao(AppDatabase db) : super(db);
+  RevenueServicesDao(super.db);
 
   /// Get all services
   Future<List<RevenueServiceData>> getAllServices({bool activeOnly = true}) {

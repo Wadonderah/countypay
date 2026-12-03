@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../domain/entities/transaction.dart';
-import '../../core/utils/formatters.dart';
 
 /// Widget to display a transaction in a list
 class TransactionListTile extends StatelessWidget {
@@ -10,12 +9,12 @@ class TransactionListTile extends StatelessWidget {
   final bool showWard;
 
   const TransactionListTile({
-    Key? key,
+    super.key,
     required this.transaction,
     this.onTap,
     this.showOfficer = false,
     this.showWard = true,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

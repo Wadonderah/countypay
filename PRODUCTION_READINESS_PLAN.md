@@ -1,30 +1,30 @@
 # CountyPay Production Readiness Plan
 
-**Plan date:** 2026-10-28  
+**Plan date:** 2026-12-03  
 **Scope:** Flutter client, Node.js API, PostgreSQL, M-Pesa, offline sync, deployment, and operations.  
-**Status:** Steps 0–2 complete. Step 3 backend/payment reliability work is next.
+**Status:** Repository baseline and security work are in place. Sync/auth reliability fixes and the Flutter auth-first shell are implemented; live collection data and payment processing remain gated.
 
 ## Goal
 
 Turn CountyPay into a secure, dependable county revenue collection system. Implement one vertical slice at a time, with each step reviewed and its acceptance gate passed before starting the next step.
 
-The current officer dashboard is a demo prototype: its totals and people are sample data, its actions are not connected to the API, and it is currently the initial route. It must not be treated as an authenticated production screen.
+The role dashboards and several other workspace pages still show sample totals and people, and their actions are not connected to live repositories. The app now starts through auth state and uses the signed-in role, but those screens must not be treated as live financial records.
 
 ## Audit findings that drive the order
 
 - The Flutter, backend, and SQL layers disagree on IDs, field names, response shapes, and some endpoint paths.
 - Registration can create privileged accounts without authentication. JWT and database configuration have unsafe fallbacks.
 - M-Pesa routes are not mounted; the payment service/config shape and transaction-model calls are inconsistent. Client-accessible status updates can claim a payment is complete.
-- Offline sync has two implementations. The queue processor can mark work complete without applying it, and idempotency is incomplete.
-- Flutter repository implementations and dependency wiring are missing. Startup, auth routing, and local database migrations are unfinished.
-- Build/release setup is incomplete: referenced environment assets are missing, the widget test targets a nonexistent `MyApp`, the backend Docker build expects a missing npm lockfile, and there is no CI or Git history.
+- Offline sync now consumes the API result envelope and preserves queue rows unless the server explicitly confirms them; broader end-to-end retry and duplicate-upload validation remains.
+- Flutter repositories and dependency wiring exist. Auth-first routing, refresh handling, local migration coverage, and live-data states still need more work.
+- Flutter now accepts public build configuration through `--dart-define` and no longer bundles `.env` files. The backend lockfile and Git baseline exist; CI and end-to-end API validation remain outstanding.
 
 ## Step 0 — Establish a safe source-control baseline
 
 1. Initialize Git and make sure ignore rules protect environment files while allowing seed CSVs and Docker ignore files to be versioned.
 2. Review the initial file inventory before the first baseline commit; do not commit `.env`, machine-local configuration, generated output, or credentials.
 
-**Acceptance gate:** Git is initialized; `.env` files are ignored; seed CSVs and `.dockerignore` files are eligible for tracking; nothing has been staged or committed by this implementation step.
+**Acceptance gate:** Git is initialized; `.env` files are ignored; seed CSVs and `.dockerignore` files are eligible for tracking; local credentials are not committed.
 
 ## Step 1 — Freeze the domain, API, and database contracts
 
@@ -60,7 +60,7 @@ Keep the database's `users.full_name` intact and expose it as API `name`; map `p
 1. Before running backend checks or container builds, repair the local npm toolchain, generate and commit a lockfile, and move the Docker image to a supported Node.js LTS after checking native dependencies.
 2. Align each model/controller with the migrated schema and remove duplicate/unreferenced sync paths.
 3. Implement transaction creation with server-side service/ward validation, idempotency, immutable references, and auditable status transitions.
-4. Mount and repair the M-Pesa routes. Validate input, associate each checkout request with one transaction, authenticate/validate callbacks, process callbacks atomically and idempotently, and add reconciliation for missing callbacks.
+4. Keep M-Pesa initiation disabled until transaction correlation, callback validation, atomic idempotency, and reconciliation are implemented. The currently mounted route exposes authenticated availability status only.
 5. Return durable payment states to the client; never accept a client assertion that an M-Pesa payment completed.
 6. Make sync processing consume actual payloads, report per-item results, preserve retry state, and safely handle duplicates and partial failures.
 7. Add database readiness checks, graceful shutdown, structured/redacted logs, and real health/readiness probes.
@@ -72,7 +72,7 @@ Keep the database's `users.full_name` intact and expose it as API `name`; map `p
 1. Implement data sources/repositories and register them through dependency injection and BLoC providers.
 2. Restore auth-first startup and guarded role-based routing. Keep demo screens behind an explicit demo/development flag.
 3. Fix login, refresh, logout, error parsing, and endpoint usage against the OpenAPI contract.
-4. Configure development/staging/production flavors. Bundle only non-secret public configuration; use secure storage for tokens.
+4. Configure development/staging/production build defines. Pass only public endpoints and labels to the Flutter client; use secure storage for tokens.
 5. Initialize Drift, secure storage, connectivity, and sync services at startup. Add tested migrations, correct indexes/foreign keys, and define local-data protection and logout behavior.
 6. Replace hard-coded dashboard data with repository state, loading/error/empty states, and offline indicators.
 
@@ -118,7 +118,7 @@ Build supervisor ward oversight and disputes, then CFO revenue analytics, servic
 - [ ] Step 6 — Complete other roles and product differentiation
 - [ ] Step 7 — Production release and operations
 
-**Execution notes:** Initial audit completed 2026-10-28. Step 0 completed 2026-10-28: initialized a local `main` branch and updated `.gitignore`; later verification found the broad `local/` ignore pattern also hid `lib/data/local`, so it was narrowed to `/local/`. `.env` variants remain ignored and the Flutter local-storage source is now eligible for tracking. No files were staged or committed. The host npm command currently fails, so lockfile generation is deferred to Step 3. The current dashboard prototype remains demo-only until Step 4.
+**Execution notes:** Initial audit completed 2026-10-28. Step 0 completed 2026-10-28: initialized a local `main` branch and updated `.gitignore`; later verification found the broad `local/` ignore pattern also hid `lib/data/local`, so it was narrowed to `/local/`. `.env` variants remain ignored and the Flutter local-storage source is now eligible for tracking. A baseline commit and backend lockfile have since been added.
 
 Step 1 started 2026-10-28. Drafted `docs/architecture/api_contract_v1.yaml`, the additive backend migration `database/migrations/002_contract_expand.sql`, and the checksum/advisory-lock migration runner and usage notes. Boundary conventions: decimal-string server IDs, UUID client idempotency keys, integer KES minor units, camelCase JSON, role/tenant scope, and separate payment and sync states. Backend user and transaction reads/writes now map the bootstrap schema's `full_name`, `phone_number`, and `mpesa_receipt_number`; transaction create/list/detail and sync batch use server tariff validation, integer KES minor units, per-row results, and separate payment/sync status. Idempotent transaction replays are bound to the original county, officer, ward, and request fields and can still replay after a catalog tariff change. Public registration and the client-writable transaction status endpoint were removed from the intended v1 client surface. Ward, service, user, transaction, sync queue, and dashboard summary responses are being aligned to the documented envelopes and pagination.
 
@@ -128,4 +128,6 @@ Step 1 completed 2026-10-28. Redocly's OpenAPI 3.1 specification lint passes. Ad
 
 Step 2 completed 2026-10-28. Added startup configuration validation, explicit production TLS/origin/proxy requirements, database-backed HMAC rate limits, password policy and reset flow, hashed rotating refresh-token families, auth-version invalidation for access tokens, database-backed active-principal checks, role/ward-scoped reads, audit events, redacted logs, and controlled one-time admin bootstrap. Removed public self-registration, user/service mutation routes, and client-writable transaction status routes. Replaced the unsafe default-user seeder and restricted destructive seed resets to named development/test databases. Added `docs/architecture/authorization_matrix.md`, centralized API serializers, and tests proving route exposure, active-user/version rejection, role restrictions, and county/ward scope across users, wards, services, transactions, dashboard summaries, and sync status. Removed unused role middleware that allowed supervisors through a county-wide ward check or treated an unknown minimum role as valid. **22 Node built-in tests pass**, and **50 backend JavaScript files pass `node --check`**. These are controller/model scope tests with stubbed database queries; they do not replace PostgreSQL-backed API integration or multi-tenant tests in Step 3/7.
 
-The backend's direct npm CLI entry point works, but the project dependencies and lockfile are still absent; Step 3 owns lockfile generation, API integration tests, and container checks. Full Flutter test execution is currently blocked because `pubspec.yaml` includes missing environment assets (and bundles a local `.env` file); fixing this safely belongs to Step 4's public configuration work. A full Dart analysis currently reports existing DAO/websocket/widget-test errors and warnings; Step 4 will address the Flutter foundation. No files have been staged or committed.
+Historical note from 2026-10-28: the first audit found no backend lockfile, Flutter environment assets were missing, and analysis reported errors. The backend lockfile and baseline commit were added later; Flutter config now uses build-time defines and does not bundle `.env` files. Current analysis has no source errors, but still reports pre-existing warnings and framework deprecations.
+
+Implementation update 2026-12-03: fixed Flutter auth parsing for the backend's `success/data/tokens` envelope, restored auth-first routing with role checks for officer, supervisor, CFO, and admin accounts, and made logout revoke the refresh-token session before clearing local credentials. Dio now routes 401s to a shared refresh future and no longer logs request/response bodies or headers. Offline queue processing follows `clientTransactionId` and removes an item only after an explicit `syncStatus: synced` result; unassigned officers can no longer be assigned a fallback ward. Added validated bill QR scanning with flash/camera controls and collection-form prefill. The collection and QR code now live in a separate workspace part file. Mounted an authenticated M-Pesa status endpoint only; payment initiation remains disabled. Flutter client configuration is compile-time public data, system theme and landscape layouts are supported, compact-table preference persists locally, and Drift v2 adds indexes through an in-place migration. The workspace uses signed-in account identity and labels dashboard data as illustrative. Live dashboards, broader schema migration coverage, CI, and full collection/payment flows remain unfinished.

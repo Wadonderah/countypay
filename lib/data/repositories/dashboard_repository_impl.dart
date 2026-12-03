@@ -33,7 +33,7 @@ class DashboardRepositoryImpl implements DashboardRepositoryInterface {
     if (await _connectivityChecker.checkConnectivity()) {
       try {
         final queryParams = <String, dynamic>{
-          if (wardId != null) 'wardId': wardId,
+          'wardId': ?wardId,
           if (startDate != null) 'startDate': startDate.toIso8601String(),
           if (endDate != null) 'endDate': endDate.toIso8601String(),
         };
@@ -65,7 +65,7 @@ class DashboardRepositoryImpl implements DashboardRepositoryInterface {
         final response = await _apiClient.get<List<dynamic>>(
           Endpoints.revenueChart,
           queryParameters: {
-            if (wardId != null) 'wardId': wardId,
+            'wardId': ?wardId,
             'startDate': startDate.toIso8601String(),
             'endDate': endDate.toIso8601String(),
           },
@@ -115,7 +115,7 @@ class DashboardRepositoryImpl implements DashboardRepositoryInterface {
         final response = await _apiClient.get<List<dynamic>>(
           Endpoints.serviceBreakdown,
           queryParameters: {
-            if (wardId != null) 'wardId': wardId,
+            'wardId': ?wardId,
             if (startDate != null) 'startDate': startDate.toIso8601String(),
             if (endDate != null) 'endDate': endDate.toIso8601String(),
           },

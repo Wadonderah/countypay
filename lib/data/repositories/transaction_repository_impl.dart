@@ -24,11 +24,11 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
     required ApiClient apiClient,
     required ConnectivityChecker connectivityChecker,
     required AuthRepositoryInterface authRepository,
-  })  : _transactionsDao = transactionsDao,
-        _syncQueueDao = syncQueueDao,
-        _apiClient = apiClient,
-        _connectivityChecker = connectivityChecker,
-        _authRepository = authRepository;
+  }) : _transactionsDao = transactionsDao,
+       _syncQueueDao = syncQueueDao,
+       _apiClient = apiClient,
+       _connectivityChecker = connectivityChecker,
+       _authRepository = authRepository;
 
   @override
   Future<domain.Transaction> createTransaction({
@@ -45,6 +45,23 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
       throw Exception('User must be authenticated to create a transaction');
     }
 
+    final wardId = user.wardId?.trim();
+    if (wardId == null || wardId.isEmpty) {
+      throw StateError(
+        'Your account is not assigned to a ward. Contact your administrator before recording collections.',
+      );
+    }
+
+    final normalizedPaymentMethod = switch (paymentMethod.toLowerCase()) {
+      'cash' => 'cash',
+      'm-pesa' || 'mpesa' => 'mpesa',
+      _ => throw ArgumentError.value(
+        paymentMethod,
+        'paymentMethod',
+        'Choose Cash or M-Pesa.',
+      ),
+    };
+
     final clientTransactionId = _uuid.v4();
     final transactionRef = 'TXN-${DateTime.now().millisecondsSinceEpoch}';
     final amountMinor = (amount * 100).round();
@@ -55,12 +72,14 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
       transactionRef: transactionRef,
       countyId: user.countyId,
       officerId: user.id,
-      wardId: user.wardId ?? '1',
+      wardId: wardId,
       serviceId: serviceId,
       serviceName: serviceName,
       amountMinor: amountMinor,
-      paymentMethod: paymentMethod,
-      paymentStatus: paymentMethod == 'cash' ? 'completed' : 'pending',
+      paymentMethod: normalizedPaymentMethod,
+      paymentStatus: normalizedPaymentMethod == 'cash'
+          ? 'completed'
+          : 'pending',
       payerName: payerName,
       payerPhone: payerPhone,
       notes: notes,
@@ -74,7 +93,7 @@ class TransactionRepositoryImpl implements TransactionRepositoryInterface {
     await _syncQueueDao.addToQueue(
       id: syncQueueId,
       transactionId: clientTransactionId,
-      payload: jsonEncode(domainTxn.toJson()),
+      payload: jsonEncode(domainTxn.toCreateRequestJson()),
     );
 
     return domainTxn;

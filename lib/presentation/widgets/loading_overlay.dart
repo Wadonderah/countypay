@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Full-screen loading overlay with optional message
 class LoadingOverlay extends StatelessWidget {
@@ -7,11 +7,11 @@ class LoadingOverlay extends StatelessWidget {
   final Widget child;
 
   const LoadingOverlay({
-    Key? key,
+    super.key,
     this.message,
     required this.isLoading,
     required this.child,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +92,7 @@ class LoadingIndicator extends StatelessWidget {
   final String? message;
   final double? size;
 
-  const LoadingIndicator({Key? key, this.message, this.size}) : super(key: key);
+  const LoadingIndicator({super.key, this.message, this.size});
 
   @override
   Widget build(BuildContext context) {

@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/network/connectivity_checker.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/repositories/sync_repository_interface.dart';
+import '../local/database.dart';
 import '../local/dao/sync_queue_dao.dart';
 import '../local/dao/transactions_dao.dart';
 import '../remote/api_client.dart';
@@ -26,10 +27,10 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
     required TransactionsDao transactionsDao,
     required ApiClient apiClient,
     required ConnectivityChecker connectivityChecker,
-  })  : _syncQueueDao = syncQueueDao,
-        _transactionsDao = transactionsDao,
-        _apiClient = apiClient,
-        _connectivityChecker = connectivityChecker;
+  }) : _syncQueueDao = syncQueueDao,
+       _transactionsDao = transactionsDao,
+       _apiClient = apiClient,
+       _connectivityChecker = connectivityChecker;
 
   @override
   Future<SyncResult> syncPendingTransactions() async {
@@ -85,7 +86,7 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
       try {
         return jsonDecode(item.payload) as Map<String, dynamic>;
       } catch (_) {
-        return <String, dynamic>{'id': item.transactionId};
+        return <String, dynamic>{'clientTransactionId': item.transactionId};
       }
     }).toList();
 
@@ -95,41 +96,50 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
         data: {'transactions': transactionsBatch},
       );
 
-      final data = response.data;
-      if (data != null && data['results'] is List) {
-        final results = data['results'] as List;
-        for (int i = 0; i < results.length; i++) {
-          final res = results[i] as Map<String, dynamic>;
-          final txnId = res['id'] as String? ?? pendingItems[i].transactionId;
-          final status = res['status'] as String? ?? 'synced';
+      final envelope = response.data;
+      final data = envelope?['data'] is Map<String, dynamic>
+          ? envelope!['data'] as Map<String, dynamic>
+          : envelope;
+      final rawResults = data?['results'];
+      if (rawResults is! List) {
+        throw const FormatException('Sync response did not include results');
+      }
 
-          if (status == 'synced' || status == 'success') {
-            await _transactionsDao.markAsSynced(txnId);
-            await _syncQueueDao.removeByTransactionId(txnId);
-            successfulIds.add(txnId);
-            successCount++;
-          } else {
-            final errorMsg = res['error'] as String? ?? 'Sync failed';
-            await _syncQueueDao.updateStatus(
-              id: pendingItems[i].id,
-              status: 'failed',
-              errorMessage: errorMsg,
-            );
-            await _syncQueueDao.incrementRetryCount(pendingItems[i].id);
-            errors.add(SyncError(
-              transactionId: txnId,
-              message: errorMsg,
-              retryCount: pendingItems[i].retryCount + 1,
-            ));
-            failureCount++;
-          }
+      final resultsByClientId = <String, Map<String, dynamic>>{};
+      for (final rawResult in rawResults) {
+        if (rawResult is! Map<String, dynamic>) continue;
+        final clientId = rawResult['clientTransactionId'];
+        if (clientId is String && clientId.isNotEmpty) {
+          resultsByClientId[clientId] = rawResult;
         }
-      } else {
-        for (final item in pendingItems) {
+      }
+
+      for (final item in pendingItems) {
+        final result = resultsByClientId[item.transactionId];
+        if (result == null) {
+          await _recordFailure(
+            item,
+            'The server did not confirm this transaction. It remains queued.',
+            errors,
+          );
+          failureCount++;
+          continue;
+        }
+
+        if (result['syncStatus'] == 'synced') {
+          // The local row key is the clientTransactionId. The server's numeric
+          // transactionId is a different identifier and must never be used here.
           await _transactionsDao.markAsSynced(item.transactionId);
           await _syncQueueDao.removeByTransactionId(item.transactionId);
           successfulIds.add(item.transactionId);
           successCount++;
+        } else {
+          final message = result['message'];
+          final errorMessage = message is String && message.isNotEmpty
+              ? message
+              : 'The server rejected this transaction. It remains queued.';
+          await _recordFailure(item, errorMessage, errors);
+          failureCount++;
         }
       }
     } catch (e) {
@@ -140,11 +150,13 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
           errorMessage: e.toString(),
         );
         await _syncQueueDao.incrementRetryCount(item.id);
-        errors.add(SyncError(
-          transactionId: item.transactionId,
-          message: e.toString(),
-          retryCount: item.retryCount + 1,
-        ));
+        errors.add(
+          SyncError(
+            transactionId: item.transactionId,
+            message: e.toString(),
+            retryCount: item.retryCount + 1,
+          ),
+        );
         failureCount++;
       }
     } finally {
@@ -180,7 +192,10 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
         data: txn.toJson(),
       );
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
+      final envelope = response.data;
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          envelope is Map<String, dynamic> &&
+          envelope['success'] == true) {
         await _transactionsDao.markAsSynced(transactionId);
         await _syncQueueDao.removeByTransactionId(transactionId);
         return true;
@@ -211,13 +226,33 @@ class SyncRepositoryImpl implements SyncRepositoryInterface {
     await _syncQueueDao.addToQueue(
       id: _uuid.v4(),
       transactionId: transaction.id,
-      payload: jsonEncode(transaction.toJson()),
+      payload: jsonEncode(transaction.toCreateRequestJson()),
     );
   }
 
   @override
   Future<void> removeFromSyncQueue(String transactionId) async {
     await _syncQueueDao.removeByTransactionId(transactionId);
+  }
+
+  Future<void> _recordFailure(
+    SyncQueueData item,
+    String message,
+    List<SyncError> errors,
+  ) async {
+    await _syncQueueDao.updateStatus(
+      id: item.id,
+      status: 'failed',
+      errorMessage: message,
+    );
+    await _syncQueueDao.incrementRetryCount(item.id);
+    errors.add(
+      SyncError(
+        transactionId: item.transactionId,
+        message: message,
+        retryCount: item.retryCount + 1,
+      ),
+    );
   }
 
   @override

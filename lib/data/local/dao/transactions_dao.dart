@@ -9,7 +9,7 @@ part 'transactions_dao.g.dart';
 @DriftAccessor(tables: [Transactions])
 class TransactionsDao extends DatabaseAccessor<AppDatabase>
     with _$TransactionsDaoMixin {
-  TransactionsDao(AppDatabase db) : super(db);
+  TransactionsDao(super.db);
 
   /// Create a new transaction
   Future<TransactionData> createTransaction({

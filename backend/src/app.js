@@ -25,6 +25,7 @@ const syncRoutes = require('./routes/sync');
 const serviceRoutes = require('./routes/services');
 const wardRoutes = require('./routes/wards');
 const userRoutes = require('./routes/users');
+const mpesaRoutes = require('./routes/mpesa');
 
 // Create Express app
 const app = express();
@@ -88,6 +89,7 @@ app.get('/api', (req, res) => {
       services: '/api/services',
       wards: '/api/wards',
       users: '/api/users',
+      mpesa: '/api/mpesa/status',
     },
   });
 });
@@ -100,6 +102,7 @@ app.use('/api/sync', syncRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/wards', wardRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/mpesa', mpesaRoutes);
 
 // 404 handler for undefined routes
 app.use(notFoundHandler);

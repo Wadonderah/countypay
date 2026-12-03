@@ -121,7 +121,7 @@ class Transaction {
 
     return Transaction(
       id: rawClientId.toString(),
-      serverId: rawServerId == null ? null : rawServerId.toString(),
+      serverId: rawServerId?.toString(),
       clientTransactionId: rawClientId.toString(),
       transactionRef:
           (json['transactionRef'] ?? json['transaction_ref'] ?? '') as String,

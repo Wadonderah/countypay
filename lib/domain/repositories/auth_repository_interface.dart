@@ -8,19 +8,6 @@ abstract class AuthRepositoryInterface {
   /// Throws exception on failure
   Future<AuthResult> login({required String email, required String password});
 
-  /// Register a new user
-  /// Returns User object and JWT token on success
-  /// Throws exception on failure
-  Future<AuthResult> register({
-    required String email,
-    required String password,
-    required String name,
-    required String role,
-    required String countyId,
-    String? wardId,
-    String? phoneNumber,
-  });
-
   /// Refresh JWT token using refresh token
   /// Returns new access token
   /// Throws exception on failure
@@ -69,10 +56,27 @@ class AuthResult {
   });
 
   factory AuthResult.fromJson(Map<String, dynamic> json) {
+    final payload = json['data'] is Map<String, dynamic>
+        ? json['data'] as Map<String, dynamic>
+        : json;
+    final tokens = payload['tokens'] is Map<String, dynamic>
+        ? payload['tokens'] as Map<String, dynamic>
+        : payload;
+    final accessToken =
+        tokens['accessToken'] as String? ?? tokens['access_token'] as String?;
+    final refreshToken =
+        tokens['refreshToken'] as String? ?? tokens['refresh_token'] as String?;
+    final userJson = payload['user'];
+    if (accessToken == null ||
+        refreshToken == null ||
+        userJson is! Map<String, dynamic>) {
+      throw const FormatException('Auth response is missing user or tokens');
+    }
+
     return AuthResult(
-      user: User.fromJson(json['user'] as Map<String, dynamic>),
-      accessToken: json['access_token'] as String,
-      refreshToken: json['refresh_token'] as String,
+      user: User.fromJson(userJson),
+      accessToken: accessToken,
+      refreshToken: refreshToken,
     );
   }
 

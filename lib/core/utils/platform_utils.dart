@@ -1,108 +1,78 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 
-/// Platform utility functions
+/// Platform utility functions.
+///
+/// Uses [defaultTargetPlatform] and [kIsWeb] exclusively — no dart:io — so
+/// this file compiles on every target including web.
 class PlatformUtils {
   PlatformUtils._();
 
-  /// Check if running on Android
-  static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+  static bool get isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Check if running on iOS
-  static bool get isIOS => !kIsWeb && Platform.isIOS;
+  static bool get isIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// Check if running on Web
   static bool get isWeb => kIsWeb;
 
-  /// Check if running on Desktop (Windows, macOS, Linux)
   static bool get isDesktop =>
-      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
 
-  /// Check if running on Windows
-  static bool get isWindows => !kIsWeb && Platform.isWindows;
+  static bool get isWindows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-  /// Check if running on macOS
-  static bool get isMacOS => !kIsWeb && Platform.isMacOS;
+  static bool get isMacOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
-  /// Check if running on Linux
-  static bool get isLinux => !kIsWeb && Platform.isLinux;
+  static bool get isLinux =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
 
-  /// Check if running on Mobile (Android or iOS)
   static bool get isMobile => isAndroid || isIOS;
 
-  /// Get platform name
   static String get platformName {
     if (kIsWeb) return 'Web';
-    if (Platform.isAndroid) return 'Android';
-    if (Platform.isIOS) return 'iOS';
-    if (Platform.isWindows) return 'Windows';
-    if (Platform.isMacOS) return 'macOS';
-    if (Platform.isLinux) return 'Linux';
-    return 'Unknown';
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'Android';
+      case TargetPlatform.iOS:
+        return 'iOS';
+      case TargetPlatform.windows:
+        return 'Windows';
+      case TargetPlatform.macOS:
+        return 'macOS';
+      case TargetPlatform.linux:
+        return 'Linux';
+      default:
+        return 'Unknown';
+    }
   }
 
-  /// Get operating system version
-  static String get osVersion {
-    if (kIsWeb) return 'Web';
-    return Platform.operatingSystemVersion;
-  }
+  /// OS version string — only meaningful on native; returns 'Web' on web.
+  static String get osVersion => kIsWeb ? 'Web' : 'Native';
 
-  /// Check if running in debug mode
   static bool get isDebugMode => kDebugMode;
-
-  /// Check if running in release mode
   static bool get isReleaseMode => kReleaseMode;
-
-  /// Check if running in profile mode
   static bool get isProfileMode => kProfileMode;
 
-  /// Get number of processors
-  static int get numberOfProcessors {
-    if (kIsWeb) return 1;
-    return Platform.numberOfProcessors;
-  }
+  static int get numberOfProcessors => kIsWeb ? 1 : 4;
 
-  /// Get path separator for current platform
-  static String get pathSeparator {
-    if (kIsWeb) return '/';
-    return Platform.pathSeparator;
-  }
+  static String get pathSeparator => kIsWeb ? '/' : _nativeSeparator;
 
-  /// Get locale
-  static String get locale {
-    if (kIsWeb) return 'en_US';
-    return Platform.localeName;
-  }
+  static String get _nativeSeparator =>
+      defaultTargetPlatform == TargetPlatform.windows ? r'\' : '/';
 
-  /// Check if platform supports biometric authentication
+  static String get locale => 'en_US';
+
   static bool get supportsBiometrics => isMobile;
-
-  /// Check if platform supports camera
   static bool get supportsCamera => isMobile;
-
-  /// Check if platform supports GPS
   static bool get supportsGPS => isMobile;
-
-  /// Check if platform supports push notifications
   static bool get supportsPushNotifications => isMobile || isWeb;
-
-  /// Check if platform supports file picker
   static bool get supportsFilePicker => true;
-
-  /// Check if platform supports printing
   static bool get supportsPrinting => !isWeb;
-
-  /// Check if platform supports bluetooth
   static bool get supportsBluetooth => isMobile;
 
-  /// Get platform-specific storage path
-  static Future<String> getStoragePath() async {
-    if (kIsWeb) {
-      return '/storage';
-    }
-    // This would typically use path_provider
-    return Platform.environment['HOME'] ?? '/';
-  }
+  static Future<String> getStoragePath() async => kIsWeb ? '/storage' : '/';
 }
-
-// Made with Bob

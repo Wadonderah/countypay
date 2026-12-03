@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../blocs/auth/auth_cubit.dart';
 import '../blocs/auth/auth_state.dart';
@@ -10,11 +10,11 @@ class RoleGuard extends StatelessWidget {
   final Widget? fallback;
 
   const RoleGuard({
-    Key? key,
+    super.key,
     required this.allowedRoles,
     required this.child,
     this.fallback,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -35,8 +35,8 @@ class RoleGuard extends StatelessWidget {
   factory RoleGuard.officer({required Widget child, Widget? fallback}) {
     return RoleGuard(
       allowedRoles: const ['officer'],
-      child: child,
       fallback: fallback,
+      child: child,
     );
   }
 
@@ -44,8 +44,8 @@ class RoleGuard extends StatelessWidget {
   factory RoleGuard.supervisor({required Widget child, Widget? fallback}) {
     return RoleGuard(
       allowedRoles: const ['supervisor'],
-      child: child,
       fallback: fallback,
+      child: child,
     );
   }
 
@@ -53,8 +53,8 @@ class RoleGuard extends StatelessWidget {
   factory RoleGuard.cfo({required Widget child, Widget? fallback}) {
     return RoleGuard(
       allowedRoles: const ['cfo'],
-      child: child,
       fallback: fallback,
+      child: child,
     );
   }
 
@@ -65,8 +65,8 @@ class RoleGuard extends StatelessWidget {
   }) {
     return RoleGuard(
       allowedRoles: const ['supervisor', 'cfo'],
-      child: child,
       fallback: fallback,
+      child: child,
     );
   }
 
@@ -74,8 +74,8 @@ class RoleGuard extends StatelessWidget {
   factory RoleGuard.authenticated({required Widget child, Widget? fallback}) {
     return RoleGuard(
       allowedRoles: const ['officer', 'supervisor', 'cfo'],
-      child: child,
       fallback: fallback,
+      child: child,
     );
   }
 }

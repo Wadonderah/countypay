@@ -25,10 +25,10 @@ class ApiClient {
           api.Headers.accept: api.ContentTypes.json,
           api.Headers.appVersion: Environment.appVersion,
         },
-        validateStatus: (status) {
-          // Accept all status codes to handle them manually
-          return status != null && status < 500;
-        },
+        // Let Dio route every non-2xx response through onError. In particular,
+        // 401 must reach RefreshTokenInterceptor before ApiClient maps it.
+        validateStatus: (status) =>
+            status != null && status >= 200 && status < 300,
       ),
     );
 
@@ -39,10 +39,11 @@ class ApiClient {
     if (Environment.isDevelopment) {
       _dio.interceptors.add(
         LogInterceptor(
-          requestBody: true,
-          responseBody: true,
+          // Payment payloads and profile responses contain personal data.
+          requestBody: false,
+          responseBody: false,
           error: true,
-          requestHeader: true,
+          requestHeader: false,
           responseHeader: false,
         ),
       );
