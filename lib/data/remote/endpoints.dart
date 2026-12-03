@@ -9,6 +9,7 @@ class Endpoints {
   // Authentication endpoints
   static const String auth = '$api/auth';
   static const String login = '$auth/login';
+  static const String register = '$auth/register';
   static const String refreshToken = '$auth/refresh';
   static const String logout = '$auth/logout';
   static const String forgotPassword = '$auth/forgot-password';
@@ -54,6 +55,7 @@ class Endpoints {
 
   // M-Pesa endpoints
   static const String mpesa = '$api/mpesa';
+  static const String mpesaStatus = '$mpesa/status';
   static const String mpesaStkPush = '$mpesa/stk-push';
   static const String mpesaCallback = '$mpesa/callback';
   static const String mpesaQuery = '$mpesa/query';

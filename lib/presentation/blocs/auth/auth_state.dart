@@ -22,6 +22,12 @@ class AuthAuthenticated extends AuthState {
 
   const AuthAuthenticated({required this.user, required this.token});
 
+  /// Human-readable county name for the authenticated user.
+  String get countyName => user.kenyanCounty.displayName;
+
+  /// Human-readable role name for the authenticated user.
+  String get roleName => user.userRole.displayName;
+
   @override
   List<Object?> get props => [user, token];
 }
