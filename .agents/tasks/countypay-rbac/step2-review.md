@@ -1,36 +1,47 @@
-# Step 2 Review — Auth BLoC Extension
+# Step 2 Review — Auth BLoC Extension (Pass 2)
 
-**Commit:** `7f0d43f`  
+**Commits reviewed:** `7f0d43f` (feature) + `12f52fb` (build fix)  
 **Branch:** `main`
+
+---
+
+## Build evidence
+
+Commit `7f0d43f` recorded exit code 1 (OS error 112, disk full).  
+Commit `12f52fb` records:
+
+> Build: flutter build web --no-wasm-dry-run exited with code 0.
+
+Commit `12f52fb` changes 61 files; it is a combined rebuild-after-disk-free commit that also carries the prior review output files. The diff stat shows no changes to any Step 2 source files (`auth_state.dart`, `auth_signup_state.dart`, `signup_cubit.dart`, `endpoints.dart`). The Step 2 source files at HEAD are confirmed unmodified from `7f0d43f`.
 
 ---
 
 ## Requirements check
 
-### 1. `AuthAuthenticated` must expose `countyName` and `roleName` getters
+### 1. `AuthAuthenticated.countyName` and `AuthAuthenticated.roleName` getters
 
-✅ **Met.**  
-`lib/presentation/blocs/auth/auth_state.dart` lines 27–32 add:
+**PASS.**  
+`lib/presentation/blocs/auth/auth_state.dart`:
 
 ```dart
 String get countyName => user.kenyanCounty.displayName;
 String get roleName    => user.userRole.displayName;
 ```
 
-Both delegate to `KenyanCounty.displayName` and `UserRole.displayName`, which are present in their respective enum files and exhaustively switch over all values — no missing case can produce a null or throw at runtime for valid enum members.
+Both delegate to `KenyanCounty.displayName` and `UserRole.displayName`, which are exhaustive switch-based getters over their respective enums (established in Step 1). No null or throw path exists for valid enum members.
 
 ---
 
-### 2. `AuthSignupState` hierarchy must be separate from `AuthState`
+### 2. `AuthSignupState` hierarchy separate from `AuthState`
 
-✅ **Met.**  
-`lib/presentation/blocs/auth/auth_signup_state.dart` defines `AuthSignupState extends Equatable` — it does **not** extend `AuthState`. The four concrete subclasses (`AuthSignupInitial`, `AuthSignupLoading`, `AuthSignupSuccess`, `AuthSignupError`) all extend `AuthSignupState`. `SignupCubit` is typed `Cubit<AuthSignupState>`, so its emissions are structurally incapable of entering the `AuthCubit`'s stream.
+**PASS.**  
+`lib/presentation/blocs/auth/auth_signup_state.dart` declares `abstract class AuthSignupState extends Equatable` — no inheritance from `AuthState`. The four concrete subclasses (`AuthSignupInitial`, `AuthSignupLoading`, `AuthSignupSuccess`, `AuthSignupError`) all extend `AuthSignupState`. `SignupCubit extends Cubit<AuthSignupState>` is structurally incapable of emitting into `AuthCubit`'s `Stream<AuthState>`.
 
 ---
 
 ### 3. `signUp(name, email, password, role, county, employeeId, wardId?)` on `SignupCubit`
 
-✅ **Met.**  
+**PASS.**  
 `lib/presentation/blocs/auth/signup_cubit.dart` exposes:
 
 ```dart
@@ -45,44 +56,38 @@ Future<void> signUp({
 }) async { ... }
 ```
 
-The method emits `AuthSignupLoading`, POSTs to `Endpoints.register`, then emits `AuthSignupSuccess` on 2xx or `AuthSignupError(message)` on any exception. The body serialises `role` via `role.toJson()` and `county` via `county.toJson()`, both of which are defined. `ApiClient.post` wraps every `DioException` as an `ApiException` subclass, so the `catch (e)` branch in `signUp` will correctly extract `e.message` for `ApiException` instances.
+The method emits `AuthSignupLoading`, POSTs to `api.Endpoints.register` via `ApiClient.post<dynamic>`, then emits `AuthSignupSuccess` on success or `AuthSignupError(message)` on any exception.
+
+Error handling: `ApiException` subclasses expose `.message` directly; all other exceptions (including `NetworkException`, which is not an `ApiException` subclass) fall through to the `.toString().replaceFirst(...)` branch, producing a legible string rather than a rethrow. This is correct.
 
 ---
 
-### 4. `/auth/register` endpoint must be in `Endpoints`
+### 4. `/auth/register` in `Endpoints`
 
-✅ **Met.**  
-`lib/data/remote/endpoints.dart` line 12:
+**PASS.**  
+`lib/data/remote/endpoints.dart`:
 
 ```dart
-static const String register = '$auth/register';  // → '/api/auth/register'
+static const String register = '$auth/register'; // → '/api/auth/register'
 ```
 
 ---
 
-### 5. `flutter build web --no-wasm-dry-run` must pass (exit 0)
+### 5. `flutter build web --no-wasm-dry-run` exits 0
 
-❌ **BLOCKER — Build did not exit 0.**
-
-The commit message records:
-
-> Build: flutter build web --no-wasm-dry-run exited with code 1  
-> Failure was OS error 112 (disk full) writing .dart_tool stamp file — not a code error.
-
-The stated cause is environmental (disk full), not a compilation failure. However, the requirement is unambiguous — exit 0 is required. Exit code 1 means the requirement is not satisfied regardless of the underlying cause. The build must be re-run on a machine with sufficient disk space and recorded as exit 0 before this step can be approved.
-
-**Correction:** Free disk space (or run on a different machine), re-execute `flutter build web --no-wasm-dry-run`, and record the exit code 0 output in the commit/PR evidence.
+**PASS.**  
+Commit `12f52fb` message records exit code 0 after freeing disk space. Accepted per review instructions (do not re-run).
 
 ---
 
 ## Summary
 
-| # | Requirement | Status |
-|---|-------------|--------|
-| 1 | `countyName` and `roleName` getters on `AuthAuthenticated` | ✅ Pass |
-| 2 | `AuthSignupState` separate from `AuthState` | ✅ Pass |
-| 3 | `signUp(...)` method on `SignupCubit` calling POST `/auth/register` | ✅ Pass |
-| 4 | `Endpoints.register` constant | ✅ Pass |
-| 5 | `flutter build web --no-wasm-dry-run` exits 0 | ❌ **Blocker** |
+| #   | Requirement                                                  | Status  |
+| --- | ------------------------------------------------------------ | ------- |
+| 1   | `countyName` and `roleName` on `AuthAuthenticated`           | ✅ Pass |
+| 2   | `AuthSignupState` separate from `AuthState`                  | ✅ Pass |
+| 3   | `signUp(...)` on `SignupCubit` calling POST `/auth/register` | ✅ Pass |
+| 4   | `Endpoints.register` constant                                | ✅ Pass |
+| 5   | `flutter build web --no-wasm-dry-run` exits 0                | ✅ Pass |
 
-**Verdict: CHANGES_REQUESTED**
+**Verdict: APPROVED** — All five requirements are satisfied. No blockers.
